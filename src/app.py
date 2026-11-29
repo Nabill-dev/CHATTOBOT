@@ -448,6 +448,7 @@ for msg in st.session_state.messages:
                 st.caption(f"⚙️ **Susunan Sistem:** `{susunan_detail}`")
                 col_t1, col_t2 = st.columns(2)
                 with col_t1:
+                    st.write(f"**Langkah Penjawab:** `{detail.get('langkah_penjawab', '-')}`")
                     st.write(f"**Router Mode:** `{detail.get('router_pakai', router_aktif_pilihan)}`")
                     st.write(f"**Router Penjawab:** `{detail.get('router_penjawab', '-')}`")
                     st.write(f"**Kelas Router:** `{detail.get('kelas_router', '-')}`")
@@ -467,13 +468,19 @@ for msg in st.session_state.messages:
                 # Tampilkan rincian cascade jika ada
                 t_cascade = detail.get("telemetri_cascade")
                 if t_cascade:
-                    st.markdown("**Alur Cascade Router:**")
+                    st.markdown("**Alur 5 Langkah:**")
+                    c_bs = t_cascade.get('bank_soal', {})
                     c_bert = t_cascade.get('indobertweet', {})
                     c_klas = t_cascade.get('klasik', {})
                     c_atur = t_cascade.get('aturan', {})
-                    st.markdown(f"- **1. IndoBERTweet:** `{c_bert.get('status', '-')}` — *{c_bert.get('alasan', '-')}*")
-                    st.markdown(f"- **2. TF-IDF Klasik:** `{c_klas.get('status', '-')}` — *{c_klas.get('alasan', '-')}*")
-                    st.markdown(f"- **3. Aturan Panduan:** `{c_atur.get('status', '-')}` — *{c_atur.get('alasan', '-')}*")
+                    c_tanya = t_cascade.get('tanya_balik', {})
+                    if c_bs:
+                        st.markdown(f"- **1. Bank Soal:** `{c_bs.get('status', '-')}` — *{c_bs.get('alasan', '-')}*")
+                    st.markdown(f"- **2. IndoBERTweet:** `{c_bert.get('status', '-')}` — *{c_bert.get('alasan', '-')}*")
+                    st.markdown(f"- **3a. TF-IDF Klasik:** `{c_klas.get('status', '-')}` — *{c_klas.get('alasan', '-')}*")
+                    st.markdown(f"- **3b. Aturan Panduan:** `{c_atur.get('status', '-')}` — *{c_atur.get('alasan', '-')}*")
+                    if c_tanya:
+                        st.markdown(f"- **4. Tanya Balik:** `{c_tanya.get('status', '-')}` — *{c_tanya.get('alasan', '-')}*")
 
                 # Tampilkan daftar potongan teks jika ada
                 potongan = detail.get("potongan_terpakai", [])

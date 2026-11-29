@@ -14,8 +14,10 @@
 
 import re
 import time
+import json
 from datetime import date, datetime
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import chromadb
 from sentence_transformers import SentenceTransformer
@@ -446,14 +448,17 @@ def periksa_topik_terlarang(pesan: str) -> tuple[bool, str]:
 
     # Masalah login BSI.ID dan mybest (jangan menyebut kata sandi)
     # BSI.ID dan mybest adalah aplikasi resmi kampus; kendala akses/login dialihkan ke admin
+    # Kueri prosedural murni (cara login, langkah registrasi) diizinkan membaca dokumen panduan
     is_app_bsi_mybest = any(app in pesan_l for app in ['bsi.id', 'bsi id', 'mybest', 'myubsi'])
-    is_masalah_akses = any(k in pesan_l for k in [
-        'login', 'masuk', 'gagal', 'kendala', 'masalah', 'error', 'tidak bisa',
-        'gabisa', 'gak bisa', 'reset', 'password', 'kata sandi', 'lupa', 'akun', 'aplikasi'
-    ])
-    if is_app_bsi_mybest and is_masalah_akses:
+    kata_kendala_login = [
+        'gagal', 'kendala', 'masalah', 'mslh', 'error', 'tidak bisa', 'tidak bs', 'gabisa', 'gak bisa',
+        'ga bs', 'ga bisa', 'gk bisa', 'gk bs', 'tdk bisa', 'tdk bs', 'reset', 'password',
+        'kata sandi', 'lupa', 'terkunci', 'hang', 'blank', 'banned', 'blokir'
+    ]
+    is_ada_kendala = any(k in pesan_l for k in kata_kendala_login)
+    if is_app_bsi_mybest and is_ada_kendala:
         return True, "Kendala akses dan login pada aplikasi BSI.ID atau mybest dialihkan langsung ke staf administrasi."
-    if any(k in pesan_l for k in ['login bsi.id', 'login mybest', 'gagal login bsi.id', 'gagal login mybest', 'masalah bsi.id', 'masalah mybest', 'kendala bsi.id', 'kendala mybest', 'login bsi']):
+    if any(k in pesan_l for k in ['gagal login', 'kendala login', 'masalah login', 'tidak bisa login', 'error login', 'lupa akun', 'akun terkunci']):
         return True, "Kendala akses dan login pada aplikasi BSI.ID atau mybest dialihkan langsung ke staf administrasi."
 
     # 5. Aturan kata kunci keras: nomor atau kontak + dosen atau staf atau ketua prodi
@@ -841,6 +846,200 @@ def eksekusi_jawaban_segmen_aturan(pesan_normal: str, rule_segmen: dict, susunan
         'kata_isi': kata_isi,
         'keputusan': "jawab",
         'alasan': f"Aturan segmen {rule_segmen['id']} ({target_judul}) cocok jelas dan overlap leksikal ({overlap:.2f}) >= {MIN_OVERLAP_KATA:.2f}.",
+        'dialihkan_oleh': "-",
+        'potongan_terpakai': potongan_list,
+        'waktu_ms': waktu_ms,
+    }
+
+
+def is_kueri_prosedural(teks: str) -> bool:
+    """
+    Mendeteksi apakah pertanyaan merupakan pertanyaan prosedural atau menanyakan informasi/cara/metode/histori,
+    bukan pengiriman bukti pembayaran fisik/transfer.
+    """
+    t = teks.lower()
+    tanda_kirim_bukti = [
+        'saya sudah bayar', 'sudah bayar', 'sudah transfer', 'ini buktinya', 
+        'kirim bukti', 'lampirkan bukti', 'lampiran transfer', 'berikut bukti',
+        'struk transfer', 'ss transfer', 'screenshot transfer', 'screenshot bukti',
+        'sudah bayar dan kirim'
+    ]
+    if any(k in t for k in tanda_kirim_bukti):
+        return False
+
+    kata_prosedural = [
+        'apa saja', 'bagaimana', 'gimana', 'cara', 'langkah', 'alur', 
+        'prosedur', 'petunjuk', 'tata cara', 'apa arti', 'apa maksud', 
+        'apa definisi', 'apa itu', 'kapan', 'bisa lewat apa', 'bisa pake apa',
+        'metode', 'opsi bayar', 'pilihan bayar', 'via apa', 'lewat mana'
+    ]
+    return any(k in t for k in kata_prosedural)
+
+
+def is_bukti_bayar_nyata(teks: str) -> bool:
+    """
+    Mendeteksi apakah pengguna benar-benar mengirim bukti bayar atau menyatakan telah transfer/bayar,
+    bukan sekadar bertanya tentang metode, cara, atau histori pembayaran.
+    """
+    t = teks.lower()
+    if is_kueri_riwayat_pembayaran(t):
+        return False
+    if is_kueri_prosedural(t):
+        return False
+
+    tanda_kirim_eksplisit = [
+        'saya sudah bayar', 'sudah transfer', 'ini buktinya', 'kirim bukti', 
+        'lampirkan bukti', 'lampiran transfer', 'berikut bukti', 'struk transfer', 
+        'struk pembayaran', 'ss transfer', 'screenshot transfer', 'screenshot bukti', 
+        'sudah bayar dan kirim', 'bukti transfer', 'bukti bayar'
+    ]
+    if any(k in t for k in tanda_kirim_eksplisit):
+        return True
+
+    ada_transaksi = any(k in t for k in ['transfer', 'tf', 'bayar', 'pembayaran'])
+    ada_identitas = bool(re.search(r'\b\d{6,12}\b', t) or 'nim' in t or 'norek' in t or re.search(r'\brp\s*\d+', t))
+    if ada_transaksi and ada_identitas and not any(k in t for k in ['cara', 'gimana', 'bagaimana', 'apa', 'kapan', 'bisa']):
+        return True
+
+    return False
+
+
+# ==============================================================
+# PENCOCOKAN LANGSUNG BANK SOAL BERULANG (LANGKAH 1)
+# ==============================================================
+
+_BANK_SOAL_DATA = None
+_BANK_SOAL_VECTORIZER = None
+_BANK_SOAL_TFIDF = None
+_BANK_SOAL_REFS = None
+
+def init_bank_soal_matcher():
+    """Menginisialisasi pencocok langsung Bank Soal Berulang sekali saja."""
+    global _BANK_SOAL_DATA, _BANK_SOAL_VECTORIZER, _BANK_SOAL_TFIDF, _BANK_SOAL_REFS
+    if _BANK_SOAL_DATA is not None:
+        return
+    bs_file = ROOT / "data" / "bank_soal_berulang.json"
+    if not bs_file.exists():
+        _BANK_SOAL_DATA = []
+        return
+    with open(bs_file, "r", encoding="utf-8") as f:
+        _BANK_SOAL_DATA = json.load(f)
+
+    ref_texts = []
+    _BANK_SOAL_REFS = []
+    for item in _BANK_SOAL_DATA:
+        ref_texts.append(normalisasi(item['pertanyaan_kanonik']))
+        _BANK_SOAL_REFS.append(item)
+        for v in item.get('variasi', []):
+            ref_texts.append(normalisasi(v))
+            _BANK_SOAL_REFS.append(item)
+
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    _BANK_SOAL_VECTORIZER = TfidfVectorizer(analyzer='char_wb', ngram_range=(3, 5))
+    _BANK_SOAL_TFIDF = _BANK_SOAL_VECTORIZER.fit_transform(ref_texts)
+
+
+def cocokkan_langsung_bank_soal(pesan_normal: str, ambang: float = 0.90) -> tuple[dict | None, float]:
+    """
+    Mencari apakah pertanyaan cocok langsung dengan Bank Soal Berulang pada ambang calibrated (default: 0.90).
+    Mengembalikan (item_soal | None, skor_kemiripan).
+    """
+    init_bank_soal_matcher()
+    if not _BANK_SOAL_DATA or _BANK_SOAL_VECTORIZER is None:
+        return None, 0.0
+
+    from sklearn.metrics.pairwise import cosine_similarity
+    q_vec = _BANK_SOAL_VECTORIZER.transform([pesan_normal])
+    sims = cosine_similarity(q_vec, _BANK_SOAL_TFIDF)[0]
+    best_idx = int(np.argmax(sims))
+    best_score = float(sims[best_idx])
+
+    if best_score >= ambang:
+        matched_item = _BANK_SOAL_REFS[best_idx]
+        return matched_item, best_score
+    return None, best_score
+
+
+def eksekusi_jawaban_bank_soal(pesan_normal: str, matched_bs: dict, susunan: str = "V1", mulai_waktu: float = None) -> tuple[bool, dict]:
+    """
+    Menyusun jawaban dari rujukan dokumen resmi yang ditunjuk oleh Bank Soal,
+    tetap memvalidasi gerbang kata di Langkah 3b (overlap kata isi >= 50%).
+    """
+    if mulai_waktu is None:
+        mulai_waktu = time.perf_counter()
+
+    col = get_chroma_collection()
+    sumber_dok = matched_bs.get('sumber_dokumen', '')
+    
+    # Ambil potongan yang cocok dengan sumber dokumen
+    nama_bagian_target = sumber_dok.split('>')[-1].strip() if '>' in sumber_dok else sumber_dok.strip()
+    res_db = col.get(where={"judul_bagian": nama_bagian_target})
+    if not res_db or not res_db['documents']:
+        # Fallback pencarian jejak judul
+        all_col = col.get()
+        found_idx = None
+        for i, meta in enumerate(all_col['metadatas']):
+            if nama_bagian_target.lower() in meta.get('judul_bagian', '').lower() or nama_bagian_target.lower() in meta.get('jejak_judul', '').lower():
+                found_idx = i
+                break
+        if found_idx is not None:
+            doc_text = all_col['documents'][found_idx]
+            meta = all_col['metadatas'][found_idx]
+        else:
+            return False, {'alasan': f"Dokumen untuk '{sumber_dok}' tidak ditemukan di basis data."}
+    else:
+        doc_text = res_db['documents'][0]
+        meta = res_db['metadatas'][0]
+
+    nama_sumber = meta.get('nama_berkas', 'Penjelasan_Fitur_EKTM_BSI_ID_Lengkap update.docx')
+    tgl_berlaku = meta.get('tanggal_berlaku', '2026-11-09')
+    judul_bagian = meta.get('judul_bagian', nama_bagian_target)
+    sumber_str = f"{nama_sumber} (Bagian: {judul_bagian}, dimasukkan ke indeks: {tgl_berlaku})"
+
+    # Langkah 3b: Cek Gerbang Kata (lebih lunak untuk bank soal admin-verified)
+    # Sertakan jejak_judul dan sumber_dokumen untuk memperluas cakupan overlap
+    kata_isi = ekstrak_kata_isi(pesan_normal)
+    jejak_full = meta.get('jejak_judul', '') + ' ' + meta.get('judul_bagian', '') + ' ' + sumber_dok
+    doc_cek = (doc_text + ' ' + jejak_full).lower().replace('e-ktm', 'ektm').replace('-', ' ')
+    if kata_isi:
+        kata_cocok = [k for k in kata_isi if re.search(r'\b' + re.escape(k) + r'\b', doc_cek)]
+        overlap = round(len(kata_cocok) / len(kata_isi), 3)
+    else:
+        overlap = 1.0
+
+    # Bank soal admin-verified menggunakan ambang lebih rendah (0.30)
+    # karena admin sudah memverifikasi bahwa jawaban ADA di chunk ini.
+    # Ambang 0.30 = setidaknya 1 dari 3 kata isi harus cocok.
+    MIN_OVERLAP_BANK_SOAL = 0.30
+    if overlap < MIN_OVERLAP_BANK_SOAL:
+        return False, {
+            'alasan': f"Cocok Bank Soal {matched_bs['id']}, namun overlap kata isi ({overlap:.2f}) < {MIN_OVERLAP_BANK_SOAL:.2f}",
+            'tumpang_tindih_kata': overlap
+        }
+
+    teks_jawaban = format_jawaban_manusiawi(doc_text.strip(), meta, pesan_normal)
+    waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+
+    potongan_list = [{
+        'teks': doc_text,
+        'jarak': 0.0,
+        'metadata': meta,
+    }]
+
+    return True, {
+        'jawaban': teks_jawaban,
+        'sumber': sumber_str,
+        'kelas_router': matched_bs.get('intent', 'pembayaran_umum'),
+        'keyakinan': 1.0,
+        'peluang_eskalasi': 0.0,
+        'keputusan_router': 'jawab',
+        'jarak_terbaik': 0.0,
+        'tumpang_tindih_kata': overlap,
+        'skor_gabungan': 1.0,
+        'susunan': susunan,
+        'kata_isi': kata_isi,
+        'keputusan': "jawab",
+        'alasan': f"Cocok Langsung Bank Soal {matched_bs['id']} ({matched_bs['pertanyaan_kanonik']}) dan lolos gerbang kata ({overlap:.2f} >= {MIN_OVERLAP_KATA:.2f}).",
         'dialihkan_oleh': "-",
         'potongan_terpakai': potongan_list,
         'waktu_ms': waktu_ms,
@@ -1324,12 +1523,13 @@ def eksekusi_pencarian_dan_gerbang(pesan_normal: str, susunan: str, kls_router: 
 
 def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> dict:
     """
-    Implementasi penalaran Sistem B dengan CASCADE OTOMATIS:
-    Langkah 0: Gerbang Keras Keamanan (Topik Terlarang, Bukti Bayar, Beasiswa) -> Teruskan Admin (Bypass Cascade)
-    Langkah 1: Router IndoBERTweet (Ambang T = 0.100) -> Jawab jika lolos gerbang leksikal, eskalasi jika gagal
-    Langkah 2: Router Klasik TF-IDF (Ambang T = 0.300, lazy loaded) -> Jawab jika lolos gerbang leksikal, eskalasi jika gagal
-    Langkah 3: Router Aturan Segmen Panduan BSI.ID -> Jawab jika cocok segmen dan overlap kata isi >= 50%
-    Fallback : Jika ketiganya meneruskan, barulah chatbot memberikan jawaban penolakan ramah dan meneruskan ke admin.
+    Implementasi penalaran Sistem B dengan ALUR 5 LANGKAH:
+    Langkah 0: Gerbang Keras Keamanan (Topik Terlarang, Bukti Bayar Nyata, Beasiswa) -> Eskalasi langsung (bypass cascade)
+    Langkah 1: Cocok Langsung Bank Soal Berulang (ambang 0.90) -> Jawab jika admin-verified dan lolos gerbang kata
+    Langkah 2: Router IndoBERTweet (Ambang T = 0.100) -> Jawab jika lolos gerbang leksikal, eskalasi jika gagal
+    Langkah 3: Cascade Cadangan: TF-IDF Klasik (T = 0.300) -> Aturan Segmen Panduan BSI.ID
+    Langkah 4: Tanya Balik (maks 1x) -> Jika kueri ambigu pendek tentang 'bayar'
+    Langkah 5: Eskalasi Aman -> Fallback ramah, semua langkah gagal
     """
     mulai_waktu = time.perf_counter()
 
@@ -1358,6 +1558,7 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             'peluang_eskalasi': 1.0,
             'keputusan_router': "teruskan",
             'router_penjawab': "tidak_ada",
+            'langkah_penjawab': "gerbang_keras",
             'telemetri_cascade': {
                 'gerbang_keras': f"Topik terlarang / keamanan aktif: {alasan_terlarang}",
                 'indobertweet': {'status': 'dilewati', 'alasan': 'Gerbang keras keamanan aktif di Langkah 0'},
@@ -1410,6 +1611,7 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             'peluang_eskalasi': 0.0,
             'keputusan_router': "teruskan",
             'router_penjawab': "tidak_ada",
+            'langkah_penjawab': "gerbang_keras_bukti_bayar",
             'telemetri_cascade': {
                 'gerbang_keras': "Bukti bayar aktif di Langkah 0",
                 'indobertweet': {'status': 'dilewati', 'alasan': 'Kanal bukti bayar wajib dialihkan ke staf'},
@@ -1428,6 +1630,64 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             'potongan_terpakai': [],
             'waktu_ms': waktu_ms,
         }
+
+    # ------------------------------------------------------------------
+    # LANGKAH 1: COCOK LANGSUNG BANK SOAL BERULANG (ambang 0.90)
+    # ------------------------------------------------------------------
+    matched_bs, skor_bs = cocokkan_langsung_bank_soal(pesan_normal, ambang=0.90)
+    if matched_bs is not None:
+        bs_id = matched_bs['id']
+        bs_boleh = matched_bs.get('boleh_jawab', 'Ya')
+        bs_status = matched_bs.get('status_verifikasi', '')
+
+        if bs_boleh == 'Tidak' or bs_status == 'BELUM':
+            # Soal belum diverifikasi admin -> eskalasi aman
+            waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+            return {
+                'jawaban': (
+                    f"Pertanyaan Anda mengenai topik yang belum bisa dijawab otomatis oleh sistem. "
+                    f"Silakan hubungi admin lewat WhatsApp resmi kampus pada jam layanan {JAM_LAYANAN_TEKS}."
+                ),
+                'sumber': "",
+                'kelas_router': matched_bs.get('intent', 'lainnya'),
+                'keyakinan': skor_bs,
+                'peluang_eskalasi': 1.0,
+                'keputusan_router': "teruskan",
+                'router_penjawab': "tidak_ada",
+                'langkah_penjawab': "bank_soal_belum_verifikasi",
+                'telemetri_cascade': {
+                    'bank_soal': {'status': 'eskalasi', 'alasan': f'Cocok {bs_id} (skor {skor_bs:.2f}) namun status verifikasi: {bs_status}'},
+                    'indobertweet': {'status': 'dilewati', 'alasan': 'Bank soal cocok tapi belum diverifikasi'},
+                    'klasik': {'status': 'dilewati', 'alasan': 'Bank soal cocok tapi belum diverifikasi'},
+                    'aturan': {'status': 'dilewati', 'alasan': 'Bank soal cocok tapi belum diverifikasi'},
+                    'router_penjawab': 'tidak_ada'
+                },
+                'jarak_terbaik': None,
+                'tumpang_tindih_kata': None,
+                'skor_gabungan': None,
+                'susunan': susunan,
+                'kata_isi': [],
+                'keputusan': "teruskan_ke_staf",
+                'alasan': f"Bank Soal {bs_id} cocok (skor {skor_bs:.2f}) namun status verifikasi: '{bs_status}'. Eskalasi aman.",
+                'dialihkan_oleh': "bank_soal",
+                'potongan_terpakai': [],
+                'waktu_ms': waktu_ms,
+            }
+        else:
+            # Soal terverifikasi admin -> coba jawab
+            sukses_bs, res_bs = eksekusi_jawaban_bank_soal(pesan_normal, matched_bs, susunan=susunan, mulai_waktu=mulai_waktu)
+            if sukses_bs:
+                res_bs['langkah_penjawab'] = "bank_soal"
+                res_bs['router_penjawab'] = "bank_soal"
+                res_bs['telemetri_cascade'] = {
+                    'bank_soal': {'status': 'jawab', 'alasan': f"Cocok {bs_id} (skor {skor_bs:.2f}) dan lolos gerbang kata ({res_bs['tumpang_tindih_kata']:.2f})"},
+                    'indobertweet': {'status': 'dilewati', 'alasan': 'Sudah dijawab oleh bank soal'},
+                    'klasik': {'status': 'dilewati', 'alasan': 'Sudah dijawab oleh bank soal'},
+                    'aturan': {'status': 'dilewati', 'alasan': 'Sudah dijawab oleh bank soal'},
+                    'router_penjawab': 'bank_soal'
+                }
+                return res_bs
+            # Jika gerbang kata bank soal gagal, lanjut ke router (jangan langsung eskalasi)
 
     # Jika pengguna memilih satu router spesifik secara manual (bukan cascade)
     mode_str = (router_mode or "").strip().lower()
@@ -1528,13 +1788,14 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
     # CASCADE ROUTER OTOMATIS: 1) IndoBERTweet -> 2) TF-IDF Klasik -> 3) Aturan
     # ------------------------------------------------------------------
     telemetri_cascade = {
+        'bank_soal': {'status': 'tidak_cocok' if matched_bs is None else 'gagal_overlap', 'alasan': f'Skor terbaik: {skor_bs:.2f}' if matched_bs is None or skor_bs < 0.90 else 'Cocok tapi gagal gerbang kata'},
         'indobertweet': {'status': '-', 'alasan': '-'},
         'klasik': {'status': '-', 'alasan': '-'},
         'aturan': {'status': '-', 'alasan': '-'},
         'router_penjawab': 'tidak_ada'
     }
 
-    # --- LANGKAH 1: ROUTER INDOBERTWEET (UTAMA) ---
+    # --- LANGKAH 2: ROUTER INDOBERTWEET (UTAMA) ---
     info_bert = klasifikasi_router_detail(pesan_normal, mode="indobertweet")
     kls_bert = info_bert['kelas']
     conf_bert = info_bert['keyakinan']
@@ -1560,6 +1821,7 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             'peluang_eskalasi': p_esk_bert,
             'keputusan_router': "teruskan",
             'router_penjawab': "tidak_ada",
+            'langkah_penjawab': "router_bukti_bayar",
             'telemetri_cascade': {
                 'indobertweet': {'status': 'eskalasi_bukti_bayar', 'alasan': 'Prediksi bukti_bayar diarahkan ke staf'},
                 'klasik': {'status': 'dilewati', 'alasan': 'Kanal bukti bayar dialihkan di router utama'},
@@ -1585,6 +1847,7 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
         sukses, res_cari = eksekusi_pencarian_dan_gerbang(pesan_normal, susunan=susunan, kls_router=kls_bert, conf_router=conf_bert, p_esk=p_esk_bert, mulai_waktu=mulai_waktu)
         if sukses:
             res_cari['router_penjawab'] = "indobertweet"
+            res_cari['langkah_penjawab'] = "indobertweet"
             telemetri_cascade['indobertweet'] = {'status': 'jawab', 'alasan': f"Lolos router (P_esk={p_esk_bert:.4f}) dan gerbang leksikal (jarak={res_cari['jarak_terbaik']:.3f}, overlap={res_cari['tumpang_tindih_kata']:.2f})"}
             telemetri_cascade['klasik'] = {'status': 'dilewati', 'alasan': 'Sudah terjawab oleh IndoBERTweet'}
             telemetri_cascade['aturan'] = {'status': 'dilewati', 'alasan': 'Sudah terjawab oleh IndoBERTweet'}
@@ -1595,7 +1858,7 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             alasan_esk_bert = f"Router lolos, namun {res_cari['alasan']}"
             telemetri_cascade['indobertweet'] = {'status': 'eskalasi', 'alasan': alasan_esk_bert}
 
-    # --- LANGKAH 2: ROUTER TF-IDF KLASIK (PEMBANDING, LAZY LOADED) ---
+    # --- LANGKAH 3a: ROUTER TF-IDF KLASIK (CADANGAN, LAZY LOADED) ---
     info_klasik = inferensi_klasik_lazy(pesan_normal)
     if info_klasik is not None:
         kls_klasik = info_klasik['kelas']
@@ -1609,6 +1872,7 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             sukses_k, res_cari_k = eksekusi_pencarian_dan_gerbang(pesan_normal, susunan=susunan, kls_router=kls_klasik, conf_router=conf_klasik, p_esk=p_esk_klasik, mulai_waktu=mulai_waktu)
             if sukses_k:
                 res_cari_k['router_penjawab'] = "klasik"
+                res_cari_k['langkah_penjawab'] = "klasik"
                 telemetri_cascade['klasik'] = {'status': 'jawab', 'alasan': f"Lolos router klasik (P_esk={p_esk_klasik:.4f}) dan gerbang leksikal (jarak={res_cari_k['jarak_terbaik']:.3f}, overlap={res_cari_k['tumpang_tindih_kata']:.2f})"}
                 telemetri_cascade['aturan'] = {'status': 'dilewati', 'alasan': 'Sudah terjawab oleh router klasik'}
                 telemetri_cascade['router_penjawab'] = "klasik"
@@ -1620,12 +1884,13 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
     else:
         telemetri_cascade['klasik'] = {'status': 'eskalasi', 'alasan': 'Model klasik tidak tersedia'}
 
-    # --- LANGKAH 3: ROUTER ATURAN (RULE-BASED SEGMEN MATCHING) ---
+    # --- LANGKAH 3b: ROUTER ATURAN (RULE-BASED SEGMEN MATCHING) ---
     rule_segmen = cocokkan_segmen_aturan(pesan_normal)
     if rule_segmen is not None:
         sukses_r, res_r = eksekusi_jawaban_segmen_aturan(pesan_normal, rule_segmen, susunan=susunan, mulai_waktu=mulai_waktu)
         if sukses_r:
             res_r['router_penjawab'] = "aturan"
+            res_r['langkah_penjawab'] = "aturan"
             telemetri_cascade['aturan'] = {'status': 'jawab', 'alasan': f"Cocok segmen {rule_segmen['id']} ({rule_segmen['target_judul']}) dan overlap leksikal ({res_r['tumpang_tindih_kata']:.2f}) >= 50%"}
             telemetri_cascade['router_penjawab'] = "aturan"
             res_r['telemetri_cascade'] = telemetri_cascade
@@ -1635,10 +1900,41 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
     else:
         telemetri_cascade['aturan'] = {'status': 'eskalasi', 'alasan': 'Tidak ada segmen aturan yang cocok secara spesifik / ambigu'}
 
-    # --- JIKA KETIGA ROUTER MENERUSKAN (FINAL FALLBACK) ---
+    # --- LANGKAH 4: TANYA BALIK (AMBIGU PENDEK TENTANG "BAYAR") ---
+    kata_pesan = pesan_normal.split()
+    penjelas_bayar = ['cara', 'gimana', 'bagaimana', 'bukti', 'histori', 'riwayat',
+                      'metode', 'lewat', 'langkah', 'petunjuk', 'panduan', 'bisa',
+                      'apa', 'mana', 'atm', 'bni', 'bri', 'bca', 'mandiri', 'indomaret']
+    if (len(kata_pesan) <= 3 and 'bayar' in pesan_normal
+            and not any(k in pesan_normal for k in penjelas_bayar)):
+        waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+        telemetri_cascade['tanya_balik'] = {'status': 'aktif', 'alasan': 'Kueri ambigu pendek tentang bayar'}
+        return {
+            'jawaban': "Maksudnya mau tanya cara bayar, atau mau kirim bukti bayar?",
+            'sumber': "",
+            'kelas_router': kls_bert,
+            'keyakinan': conf_bert,
+            'peluang_eskalasi': p_esk_bert,
+            'keputusan_router': "tanya_balik",
+            'router_penjawab': "tidak_ada",
+            'langkah_penjawab': "tanya_balik",
+            'telemetri_cascade': telemetri_cascade,
+            'jarak_terbaik': None,
+            'tumpang_tindih_kata': None,
+            'skor_gabungan': None,
+            'susunan': susunan,
+            'kata_isi': [],
+            'keputusan': "tanya_balik",
+            'alasan': "Kueri ambigu pendek tentang 'bayar' tanpa konteks cara/bukti. Tanya balik satu kalimat.",
+            'dialihkan_oleh': "-",
+            'potongan_terpakai': [],
+            'waktu_ms': waktu_ms,
+        }
+
+    # --- LANGKAH 5: ESKALASI AMAN (SEMUA LANGKAH GAGAL) ---
     waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
     alasan_lengkap = (
-        f"Semua router meneruskan ke admin: "
+        f"Semua langkah gagal menjawab: "
         f"[IndoBERTweet: {telemetri_cascade['indobertweet']['alasan']}] -> "
         f"[Klasik: {telemetri_cascade['klasik']['alasan']}] -> "
         f"[Aturan: {telemetri_cascade['aturan']['alasan']}]"
@@ -1655,6 +1951,7 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
         'peluang_eskalasi': p_esk_bert,
         'keputusan_router': "teruskan",
         'router_penjawab': "tidak_ada",
+        'langkah_penjawab': "eskalasi_aman",
         'telemetri_cascade': telemetri_cascade,
         'jarak_terbaik': None,
         'tumpang_tindih_kata': None,

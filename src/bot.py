@@ -940,6 +940,16 @@ def init_bank_soal_matcher():
     _BANK_SOAL_TFIDF = _BANK_SOAL_VECTORIZER.fit_transform(ref_texts)
 
 
+def get_bank_soal_stats() -> dict:
+    """Mengembalikan jumlah soal dan variasi Bank Soal Berulang yang dimuat."""
+    init_bank_soal_matcher()
+    data = _BANK_SOAL_DATA or []
+    return {
+        "jumlah_soal": len(data),
+        "jumlah_variasi": sum(len(item.get("variasi", [])) for item in data),
+    }
+
+
 def cocokkan_langsung_bank_soal(pesan_normal: str, ambang: float = 0.90) -> tuple[dict | None, float]:
     """
     Mencari apakah pertanyaan cocok langsung dengan Bank Soal Berulang pada ambang calibrated (default: 0.90).

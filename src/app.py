@@ -34,7 +34,7 @@ from config import (
     ROUTER_AKTIF, ROUTER_CONFIDENCE_THRESHOLD, SEARCH_DISTANCE_THRESHOLD,
     SUSUNAN_AKTIF, is_mode_bank_soal_saja
 )
-from bot import jawab, get_chroma_collection, init_bank_soal_matcher
+from bot import jawab, get_chroma_collection, init_bank_soal_matcher, get_bank_soal_stats
 
 MODE_CLOUD_AKTIF = is_mode_bank_soal_saja()
 LABEL_MODE_AKTIF = "Bank Soal saja (cloud)" if MODE_CLOUD_AKTIF else "Lengkap (lokal)"
@@ -65,9 +65,13 @@ def muat_sumber_daya():
     """
     koleksi = get_chroma_collection()
     init_bank_soal_matcher()
+    stats_bs = get_bank_soal_stats()
+    print(f"[STARTUP] Bank Soal terbaca: {stats_bs['jumlah_soal']} soal, {stats_bs['jumlah_variasi']} variasi | Mode: {LABEL_MODE_AKTIF}")
     return {
         "status": "siap",
         "total_dokumen": koleksi.count(),
+        "total_soal_bs": stats_bs["jumlah_soal"],
+        "total_variasi_bs": stats_bs["jumlah_variasi"],
         "model_nama": "intfloat/multilingual-e5-small (lazy)",
     }
 
@@ -371,6 +375,7 @@ with st.sidebar:
         st.write(f"📅 **Tanggal Hari Ini:** `{TANGGAL_HARI_INI}`")
         st.write(f"📚 **Dokumen Aktif:** `{hitung_dokumen_katalog()}` berkas")
         st.write(f"🧩 **Total Potongan Indeks:** `{info_res['total_dokumen']}` chunk")
+        st.write(f"📋 **Bank Soal Terbaca:** `{info_res.get('total_soal_bs', '-')}` soal, `{info_res.get('total_variasi_bs', '-')}` variasi")
         st.write(f"🧠 **Router Terpilih:** `{router_aktif_pilihan}`")
         st.write(f"⚙️ **Susunan Terpilih:** `{susunan_label_pilihan}`")
         st.write(f"📏 **Ambang Jarak Kosinus:** `{SEARCH_DISTANCE_THRESHOLD}`")

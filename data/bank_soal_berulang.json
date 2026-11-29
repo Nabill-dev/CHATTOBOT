@@ -70,7 +70,15 @@
       "panduan bayar va bni di mesin atm",
       "bayar ektm di atm bni gimana ya",
       "cara transaksi va bni kuliah",
-      "tutor bayar kuliah atm bni dong"
+      "tutor bayar kuliah atm bni dong",
+      "bayar BNI",
+      "ATM BNI gimana",
+      "cara byr ATM BNI",
+      "bayar kuliah BNI",
+      "ATM BNI bayar gimana",
+      "byr lewat BNI",
+      "cara bayar di BNI",
+      "pembayaran BNI"
     ]
   },
   {
@@ -300,7 +308,15 @@
       "tutorial bayar briva kuliah",
       "cara memasukkan kode briva di atm bri",
       "tata cara pembayaran briva ubsi",
-      "bayar kuliah via atm bri langkahnya apa aja"
+      "bayar kuliah via atm bri langkahnya apa aja",
+      "bayar BRI",
+      "ATM BRI gimana",
+      "cara byr BRIVA",
+      "bayar kuliah BRI",
+      "BRIVA bayar gimana",
+      "byr lewat BRI",
+      "cara bayar di BRI",
+      "pembayaran BRIVA"
     ]
   },
   {
@@ -323,7 +339,15 @@
       "tata cara bayar spp di indomaret",
       "panduan bayar kuliah lewat gerai indomaret",
       "bayar uang kuliah ke indomaret caranya",
-      "apakah indomaret melayani pembayaran bsi id"
+      "apakah indomaret melayani pembayaran bsi id",
+      "bayar Indomaret",
+      "Indomaret gimana",
+      "cara byr Indomaret",
+      "bayar kuliah Indomaret",
+      "Indomaret bayar gimana",
+      "byr lewat Indomaret",
+      "cara bayar di Indomaret",
+      "pembayaran Indomaret"
     ]
   },
   {
@@ -346,7 +370,15 @@
       "tata cara pembayaran kuliah di alfamart",
       "bayar bsi id lewat alfamart caranya gmn",
       "bisa bayar kuliah di alfa terdekat gak min",
-      "cara bayar va di alfamart"
+      "cara bayar va di alfamart",
+      "bayar Alfamart",
+      "Alfamart gimana",
+      "cara byr Alfamart",
+      "bayar kuliah Alfamart",
+      "Alfamart bayar gimana",
+      "byr lewat Alfamart",
+      "cara bayar di Alfamart",
+      "pembayaran Alfamart"
     ]
   },
   {
@@ -369,7 +401,15 @@
       "cara bayar uang kuliah di atm bca",
       "petunjuk bayar bca atm bsi id",
       "langkah transfer uang kuliah via atm bca",
-      "bayar va bca kuliah langkahnya apa aja"
+      "bayar va bca kuliah langkahnya apa aja",
+      "bayar BCA",
+      "ATM BCA gimana",
+      "cara byr ATM BCA",
+      "bayar kuliah BCA",
+      "ATM BCA bayar gimana",
+      "byr lewat BCA",
+      "cara bayar di BCA",
+      "pembayaran BCA"
     ]
   },
   {
@@ -392,7 +432,15 @@
       "cara input nomor va bca di bca mobile",
       "transfer bca mobile untuk bayar kuliah",
       "bayar uang kuliah pake mbca caranya gmn",
-      "langkah transaksi bca virtual account di hp"
+      "langkah transaksi bca virtual account di hp",
+      "bayar m-BCA",
+      "m-BCA gimana",
+      "cara byr mBCA",
+      "bayar kuliah mBCA",
+      "BCA mobile bayar gimana",
+      "byr lewat mBCA",
+      "cara bayar di BCA mobile",
+      "pembayaran mBCA"
     ]
   },
   {
@@ -415,7 +463,15 @@
       "bayar uang kuliah di bni mobile gmn caranya",
       "langkah transaksi bni va di hp",
       "transfer bni mobile banking buat kuliah",
-      "bayar kuliah lewat aplikasi bni mobile"
+      "bayar kuliah lewat aplikasi bni mobile",
+      "bayar mobile BNI",
+      "m banking BNI gimana",
+      "cara byr mbanking BNI",
+      "bayar kuliah BNI mobile",
+      "BNI mobile bayar gimana",
+      "byr lewat mbanking BNI",
+      "cara bayar di BNI mobile",
+      "pembayaran mobile BNI"
     ]
   },
   {
@@ -438,7 +494,15 @@
       "bayar bsi id di mandiri internet banking",
       "langkah bayar kuliah mandiri internet banking",
       "petunjuk bayar kuliah lewat mandiri ibanking",
-      "transfer biaya kuliah di internet banking mandiri"
+      "transfer biaya kuliah di internet banking mandiri",
+      "bayar Mandiri",
+      "Livin Mandiri gimana",
+      "cara byr Mandiri",
+      "bayar kuliah Mandiri",
+      "Mandiri bayar gimana",
+      "byr lewat Mandiri",
+      "cara bayar di Mandiri",
+      "pembayaran Mandiri"
     ]
   },
   {
@@ -461,7 +525,15 @@
       "cara input nomor permata va buat bayar kuliah",
       "bayar uang kuliah pake bank permata gmn",
       "langkah transfer permata virtual account",
-      "petunjuk bayar biaya kuliah via permata"
+      "petunjuk bayar biaya kuliah via permata",
+      "bayar Permata",
+      "ATM Permata gimana",
+      "cara byr Permata",
+      "bayar kuliah Permata",
+      "Permata bayar gimana",
+      "byr lewat Permata",
+      "cara bayar di Permata",
+      "pembayaran Permata VA"
     ]
   },
   {
@@ -484,7 +556,15 @@
       "bayar biaya kuliah pake m-banking bsi",
       "langkah bayar kuliah lewat bank syariah indonesia mobile",
       "petunjuk bayar kuliah di bsi net banking",
-      "transfer pembayaran kuliah lewat bsi mobile"
+      "transfer pembayaran kuliah lewat bsi mobile",
+      "bayar BSI Mobile",
+      "BSI Mobile gimana",
+      "cara byr BSI Mobile",
+      "bayar kuliah BSI mobile",
+      "BSI NET gimana",
+      "byr lewat BSI mobile",
+      "cara bayar di BSI mobile",
+      "pembayaran BSI mobile"
     ]
   },
   {
@@ -922,6 +1002,150 @@
       "kenapa aplikasi ektm bsi id sering macet",
       "aplikasi bsi id berhenti beroperasi sendiri",
       "solusi aplikasi bsi.id tidak bisa dibuka"
+    ]
+  },
+  {
+    "id": "BS-041",
+    "pertanyaan_kanonik": "Bagaimana cara membayar kuliah lewat Internet Banking BRI?",
+    "intent": "pembayaran_umum",
+    "boleh_jawab": "Ya",
+    "sumber_dokumen": "7. Tutorial Metode Pembayaran > Tata Cara Bayar Virtual Account > Melalui Internet Banking",
+    "status_verifikasi": "Admin Kampus (BSI.ID, 09-11-2026)",
+    "variasi": [
+      "cara bayar kuliah lewat internet banking BRI",
+      "bayar kuliah pake internet banking BRI gimana",
+      "byr kuliah lewat ibanking BRI",
+      "cara bayar lewat internet banking BRI",
+      "pembayaran kuliah internet banking BRI",
+      "bayar kuliah di internet banking BRI caranya",
+      "gmn cara bayar kuliah pake ibanking BRI",
+      "bayar kuliah via internet banking BRI",
+      "langkah bayar kuliah internet banking BRI",
+      "cara byr kuliah lewat ibanking BRI gmn",
+      "byr lewat internet banking BRI",
+      "bayar BRI internet banking",
+      "ibanking BRI bayar kuliah",
+      "cara bayar kuliah ib BRI"
+    ]
+  },
+  {
+    "id": "BS-042",
+    "pertanyaan_kanonik": "Bagaimana cara membayar kuliah lewat BRImo (Mobile Banking BRI)?",
+    "intent": "pembayaran_umum",
+    "boleh_jawab": "Ya",
+    "sumber_dokumen": "7. Tutorial Metode Pembayaran > Tata Cara Bayar Virtual Account > Melalui Mobile Banking",
+    "status_verifikasi": "Admin Kampus (BSI.ID, 09-11-2026)",
+    "variasi": [
+      "cara bayar kuliah lewat BRImo",
+      "bayar kuliah pake BRImo gimana",
+      "byr kuliah lewat mobile banking BRI",
+      "cara bayar kuliah di BRImo",
+      "pembayaran kuliah BRImo",
+      "bayar kuliah via BRImo caranya",
+      "gmn cara bayar kuliah pake BRImo",
+      "bayar kuliah lewat m banking BRI",
+      "langkah bayar kuliah BRImo",
+      "cara byr kuliah lewat BRImo gmn",
+      "bayar lewat BRImo",
+      "BRImo bayar kuliah",
+      "cara bayar kuliah mbanking BRI",
+      "byr kuliah brimo"
+    ]
+  },
+  {
+    "id": "BS-043",
+    "pertanyaan_kanonik": "Bagaimana cara membayar kuliah lewat KlikBCA Individual?",
+    "intent": "pembayaran_umum",
+    "boleh_jawab": "Ya",
+    "sumber_dokumen": "7. Tutorial Metode Pembayaran > Tata Cara Bayar Virtual Account > Melalui KlikBCA Individual",
+    "status_verifikasi": "Admin Kampus (BSI.ID, 09-11-2026)",
+    "variasi": [
+      "cara bayar kuliah lewat KlikBCA",
+      "bayar kuliah pake KlikBCA gimana",
+      "byr kuliah lewat klik BCA",
+      "cara bayar kuliah di KlikBCA Individual",
+      "pembayaran kuliah KlikBCA",
+      "bayar kuliah via KlikBCA caranya",
+      "gmn cara bayar kuliah pake klikBCA",
+      "bayar kuliah lewat internet banking BCA",
+      "langkah bayar kuliah KlikBCA",
+      "cara byr kuliah lewat klik BCA gmn",
+      "bayar lewat KlikBCA",
+      "klikBCA bayar kuliah",
+      "cara bayar kuliah ibanking BCA",
+      "byr kuliah klikbca"
+    ]
+  },
+  {
+    "id": "BS-044",
+    "pertanyaan_kanonik": "Bagaimana cara membayar kuliah lewat ATM BSI?",
+    "intent": "pembayaran_umum",
+    "boleh_jawab": "Ya",
+    "sumber_dokumen": "7. Tutorial Metode Pembayaran > Tata Cara Bayar Virtual Account > Melalui ATM BSI",
+    "status_verifikasi": "Admin Kampus (BSI.ID, 09-11-2026)",
+    "variasi": [
+      "cara bayar kuliah lewat ATM BSI",
+      "bayar kuliah pake ATM BSI gimana",
+      "byr kuliah lewat ATM BSI",
+      "cara bayar kuliah di ATM BSI",
+      "pembayaran kuliah ATM BSI",
+      "bayar kuliah via ATM BSI caranya",
+      "gmn cara bayar kuliah pake ATM BSI",
+      "bayar kuliah lewat mesin ATM BSI",
+      "langkah bayar kuliah ATM BSI",
+      "cara byr kuliah lewat ATM BSI gmn",
+      "bayar lewat ATM BSI",
+      "ATM BSI bayar kuliah",
+      "cara bayar kuliah atm bank BSI",
+      "byr atm bsi"
+    ]
+  },
+  {
+    "id": "BS-045",
+    "pertanyaan_kanonik": "Bagaimana cara membayar kuliah lewat Internet Banking BNI?",
+    "intent": "pembayaran_umum",
+    "boleh_jawab": "Ya",
+    "sumber_dokumen": "7. Tutorial Metode Pembayaran > Tata Cara Bayar Virtual Account > Melalui Internet Banking BNI",
+    "status_verifikasi": "Admin Kampus (BSI.ID, 09-11-2026)",
+    "variasi": [
+      "cara bayar kuliah lewat internet banking BNI",
+      "bayar kuliah pake internet banking BNI gimana",
+      "byr kuliah lewat ibanking BNI",
+      "cara bayar kuliah di internet banking BNI",
+      "pembayaran kuliah internet banking BNI",
+      "bayar kuliah via internet banking BNI caranya",
+      "gmn cara bayar kuliah pake ibanking BNI",
+      "bayar kuliah lewat ibank BNI",
+      "langkah bayar kuliah internet banking BNI",
+      "cara byr kuliah lewat ibanking BNI gmn",
+      "bayar lewat ibanking BNI",
+      "ibanking BNI bayar kuliah",
+      "cara bayar kuliah ib BNI",
+      "byr kuliah ibanking bni"
+    ]
+  },
+  {
+    "id": "BS-046",
+    "pertanyaan_kanonik": "Bagaimana cara membayar kuliah dari ATM atau M-Banking bank lain?",
+    "intent": "pembayaran_umum",
+    "boleh_jawab": "Ya",
+    "sumber_dokumen": "7. Tutorial Metode Pembayaran > Tata Cara Bayar Virtual Account > Pembayaran dari ATM / M-Banking Bank Lain",
+    "status_verifikasi": "Admin Kampus (BSI.ID, 09-11-2026)",
+    "variasi": [
+      "cara bayar kuliah dari ATM bank lain",
+      "bayar kuliah pake ATM bank lain gimana",
+      "byr kuliah lewat ATM bank lain",
+      "cara bayar kuliah dari m banking bank lain",
+      "pembayaran kuliah antar bank",
+      "bayar kuliah transfer antar bank",
+      "gmn cara bayar kuliah dari bank lain",
+      "bayar kuliah lewat ATM selain BNI BCA BRI",
+      "langkah bayar kuliah dari ATM bank lain",
+      "cara bayar kuliah dari bank yang berbeda",
+      "bayar kuliah transfer online antar bank",
+      "byr kuliah bank lain",
+      "bayar kuliah kode BSI 451",
+      "cara transfer bayar kuliah dari bank lain"
     ]
   }
 ]

@@ -34,7 +34,19 @@ from config import (
     ROUTER_AKTIF, ROUTER_CONFIDENCE_THRESHOLD, SEARCH_DISTANCE_THRESHOLD,
     SUSUNAN_AKTIF, is_mode_bank_soal_saja
 )
-from bot import jawab, get_chroma_collection, init_bank_soal_matcher, get_bank_soal_stats
+from bot import jawab, get_chroma_collection, init_bank_soal_matcher
+import importlib
+import bot as _bot_mod
+
+try:
+    from bot import get_bank_soal_stats
+except ImportError as _imp_err:
+    print(f"[PERINGATAN] Gagal mengimpor get_bank_soal_stats dari bot ({_imp_err}); mencoba reload modul bot...")
+    try:
+        _bot_mod = importlib.reload(_bot_mod)
+    except Exception as _rel_err:
+        print(f"[PERINGATAN] Reload modul bot gagal: {_rel_err}")
+    get_bank_soal_stats = getattr(_bot_mod, "get_bank_soal_stats", None)
 
 MODE_CLOUD_AKTIF = is_mode_bank_soal_saja()
 LABEL_MODE_AKTIF = "Bank Soal saja (cloud)" if MODE_CLOUD_AKTIF else "Lengkap (lokal)"
@@ -65,13 +77,23 @@ def muat_sumber_daya():
     """
     koleksi = get_chroma_collection()
     init_bank_soal_matcher()
-    stats_bs = get_bank_soal_stats()
-    print(f"[STARTUP] Bank Soal terbaca: {stats_bs['jumlah_soal']} soal, {stats_bs['jumlah_variasi']} variasi | Mode: {LABEL_MODE_AKTIF}")
+    total_soal_bs = None
+    total_variasi_bs = None
+    if callable(get_bank_soal_stats):
+        try:
+            stats_bs = get_bank_soal_stats()
+            total_soal_bs = stats_bs.get("jumlah_soal")
+            total_variasi_bs = stats_bs.get("jumlah_variasi")
+            print(f"[STARTUP] Bank Soal terbaca: {total_soal_bs} soal, {total_variasi_bs} variasi | Mode: {LABEL_MODE_AKTIF}")
+        except Exception as _bs_err:
+            print(f"[PERINGATAN] Gagal membaca statistik Bank Soal: {_bs_err}")
+    else:
+        print("[PERINGATAN] Fungsi get_bank_soal_stats tidak tersedia pada modul bot; Bank Soal Terbaca: tidak diketahui.")
     return {
         "status": "siap",
         "total_dokumen": koleksi.count(),
-        "total_soal_bs": stats_bs["jumlah_soal"],
-        "total_variasi_bs": stats_bs["jumlah_variasi"],
+        "total_soal_bs": total_soal_bs,
+        "total_variasi_bs": total_variasi_bs,
         "model_nama": "intfloat/multilingual-e5-small (lazy)",
     }
 
@@ -375,7 +397,12 @@ with st.sidebar:
         st.write(f"📅 **Tanggal Hari Ini:** `{TANGGAL_HARI_INI}`")
         st.write(f"📚 **Dokumen Aktif:** `{hitung_dokumen_katalog()}` berkas")
         st.write(f"🧩 **Total Potongan Indeks:** `{info_res['total_dokumen']}` chunk")
-        st.write(f"📋 **Bank Soal Terbaca:** `{info_res.get('total_soal_bs', '-')}` soal, `{info_res.get('total_variasi_bs', '-')}` variasi")
+        _soal_bs = info_res.get("total_soal_bs")
+        _var_bs = info_res.get("total_variasi_bs")
+        if _soal_bs is not None and _var_bs is not None:
+            st.write(f"📋 **Bank Soal Terbaca:** `{_soal_bs}` soal, `{_var_bs}` variasi")
+        else:
+            st.write("📋 **Bank Soal Terbaca:** `tidak diketahui`")
         st.write(f"🧠 **Router Terpilih:** `{router_aktif_pilihan}`")
         st.write(f"⚙️ **Susunan Terpilih:** `{susunan_label_pilihan}`")
         st.write(f"📏 **Ambang Jarak Kosinus:** `{SEARCH_DISTANCE_THRESHOLD}`")

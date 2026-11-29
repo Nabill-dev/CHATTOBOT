@@ -22,12 +22,22 @@ SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+# Sinkronkan Streamlit Secrets (jika ada) ke environment sebelum membaca config
+try:
+    if "MODE_BANK_SOAL_SAJA" in st.secrets:
+        os.environ["MODE_BANK_SOAL_SAJA"] = str(st.secrets["MODE_BANK_SOAL_SAJA"])
+except Exception:
+    pass
+
 from config import (
     ROOT, HASIL_DIR, KATALOG_CSV, TANGGAL_HARI_INI,
     ROUTER_AKTIF, ROUTER_CONFIDENCE_THRESHOLD, SEARCH_DISTANCE_THRESHOLD,
-    SUSUNAN_AKTIF
+    SUSUNAN_AKTIF, is_mode_bank_soal_saja
 )
 from bot import jawab, get_chroma_collection, init_bank_soal_matcher
+
+MODE_CLOUD_AKTIF = is_mode_bank_soal_saja()
+LABEL_MODE_AKTIF = "Bank Soal saja (cloud)" if MODE_CLOUD_AKTIF else "Lengkap (lokal)"
 
 # --- Pengaturan Halaman Streamlit ---
 st.set_page_config(
@@ -355,6 +365,9 @@ with st.sidebar:
 
         st.markdown("---")
         st.subheader("📊 Status Sistem")
+        st.write(f"☁️ **Mode Operasi:** `{LABEL_MODE_AKTIF}`")
+        if MODE_CLOUD_AKTIF:
+            st.caption("ℹ️ Mode cloud aktif: hanya Bank Soal Berulang TF-IDF yang dimuat agar RAM < 1 GB. Pertanyaan di luar bank soal diteruskan ke admin.")
         st.write(f"📅 **Tanggal Hari Ini:** `{TANGGAL_HARI_INI}`")
         st.write(f"📚 **Dokumen Aktif:** `{hitung_dokumen_katalog()}` berkas")
         st.write(f"🧩 **Total Potongan Indeks:** `{info_res['total_dokumen']}` chunk")
@@ -445,22 +458,37 @@ for msg in st.session_state.messages:
                         susunan_detail = "V3 (Eksperimen, belum divalidasi)"
                     else:
                         susunan_detail = f"{s_kode} (Eksperimen, belum divalidasi)"
-                st.caption(f"⚙️ **Susunan Sistem:** `{susunan_detail}`")
+                st.caption(f"⚙️ **Susunan Sistem:** `{susunan_detail}` | ☁️ **Mode:** `{detail.get('mode_aktif', LABEL_MODE_AKTIF)}`")
+                langkah_raw = detail.get('langkah_penjawab', '-')
+                langkah_label_map = {
+                    'bank_soal': 'Bank Soal',
+                    'bank_soal_belum_verifikasi': 'Gerbang Keras / Eskalasi (Bank Soal BELUM verifikasi)',
+                    'gerbang_keras': 'Gerbang Keras',
+                    'gerbang_keras_bukti_bayar': 'Gerbang Keras',
+                    'eskalasi_aman': 'Eskalasi Aman',
+                }
+                langkah_tampil = langkah_label_map.get(langkah_raw, langkah_raw)
+                bs_id_val = detail.get('bank_soal_id')
+                bs_skor_val = detail.get('bank_soal_skor')
+
                 col_t1, col_t2 = st.columns(2)
                 with col_t1:
-                    st.write(f"**Langkah Penjawab:** `{detail.get('langkah_penjawab', '-')}`")
+                    st.write(f"**Mode Aktif:** `{detail.get('mode_aktif', LABEL_MODE_AKTIF)}`")
+                    st.write(f"**Langkah Penjawab:** `{langkah_tampil}` (`{langkah_raw}`)")
+                    st.write(f"**ID Bank Soal:** `{bs_id_val if bs_id_val else '-'}`")
+                    st.write(f"**Skor Kemiripan Bank Soal:** `{f'{bs_skor_val:.4f}' if bs_skor_val is not None else '-'}`")
                     st.write(f"**Router Mode:** `{detail.get('router_pakai', router_aktif_pilihan)}`")
                     st.write(f"**Router Penjawab:** `{detail.get('router_penjawab', '-')}`")
                     st.write(f"**Kelas Router:** `{detail.get('kelas_router', '-')}`")
-                    st.write(f"**Keyakinan Router:** `{detail.get('keyakinan', 0):.4f}`")
-                    st.write(f"**Peluang Eskalasi:** `{detail.get('peluang_eskalasi', 0):.4f}`")
                 with col_t2:
                     jarak_val = detail.get('jarak_terbaik')
                     ovlp_val = detail.get('tumpang_tindih_kata')
                     st.write(f"**Keputusan Bot:** `{detail.get('keputusan', '-')}`")
                     st.write(f"**Keputusan Router:** `{detail.get('keputusan_router', '-')}`")
+                    st.write(f"**Keyakinan Router:** `{detail.get('keyakinan', 0):.4f}`")
+                    st.write(f"**Peluang Eskalasi:** `{detail.get('peluang_eskalasi', 0):.4f}`")
                     st.write(f"**Jarak Cosine:** `{f'{jarak_val:.3f}' if jarak_val is not None else '-'}`")
-                    st.write(f"**Overlap Kata Isi:** `{f'{ovlp_val:.2f}' if ovlp_val is not None else '-'}`")
+                    st.write(f"**Overlap Leksikal:** `{f'{ovlp_val:.2f}' if ovlp_val is not None else '-'}`")
                     st.write(f"**Waktu Respons:** `{detail.get('waktu_ms', 0)} ms`")
 
                 st.write(f"**Alasan Keputusan:** {detail.get('alasan', '-')}")

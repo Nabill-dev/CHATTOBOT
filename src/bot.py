@@ -20,7 +20,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import chromadb
-from sentence_transformers import SentenceTransformer
 
 from config import (
     ROOT, CHROMA_DIR, EXCEL_PATH, SHEET_KAMUS,
@@ -33,6 +32,7 @@ from config import (
     MIN_OVERLAP_KATA, KANAL_PEMBAYARAN, KATA_UMUM_STOPWORDS,
     KARANTINA_BAGIAN, BAGIAN_TOPIK_KHUSUS,
     SUSUNAN_AKTIF, AMBANG_VETO_V2, AMBANG_V3,
+    is_mode_bank_soal_saja,
 )
 
 # --- Cache internal untuk model dan database (mempercepat eksekusi) ---
@@ -118,10 +118,11 @@ def ekstrak_kata_isi(teks: str) -> list[str]:
     return [t for t in token_list if t not in KATA_UMUM_STOPWORDS and len(t) > 1]
 
 
-def get_embedding_model() -> SentenceTransformer:
-    """Memuat model SentenceTransformer sekali saja (singleton). Default inferensi di CPU."""
+def get_embedding_model():
+    """Memuat model SentenceTransformer sekali saja secara lazy (singleton). Default inferensi di CPU."""
     global _EMBEDDING_MODEL_OBJ
     if _EMBEDDING_MODEL_OBJ is None:
+        from sentence_transformers import SentenceTransformer
         _EMBEDDING_MODEL_OBJ = SentenceTransformer(EMBEDDING_MODEL, device="cpu")
     return _EMBEDDING_MODEL_OBJ
 
@@ -1521,7 +1522,7 @@ def eksekusi_pencarian_dan_gerbang(pesan_normal: str, susunan: str, kls_router: 
 # FUNGSI UTAMA BOT (SISTEM B CASCADE)
 # ==============================================================
 
-def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> dict:
+def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None, mode_bank_soal_saja: bool = None) -> dict:
     """
     Implementasi penalaran Sistem B dengan ALUR 5 LANGKAH:
     Langkah 0: Gerbang Keras Keamanan (Topik Terlarang, Bukti Bayar Nyata, Beasiswa) -> Eskalasi langsung (bypass cascade)
@@ -1530,8 +1531,15 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
     Langkah 3: Cascade Cadangan: TF-IDF Klasik (T = 0.300) -> Aturan Segmen Panduan BSI.ID
     Langkah 4: Tanya Balik (maks 1x) -> Jika kueri ambigu pendek tentang 'bayar'
     Langkah 5: Eskalasi Aman -> Fallback ramah, semua langkah gagal
+
+    Jika mode_bank_soal_saja aktif (True / MODE_BANK_SOAL_SAJA), alur berhenti di Langkah 1:
+    pertanyaan yang tidak cocok atau gagal gerbang kata langsung ke Langkah 5 (Eskalasi Aman)
+    tanpa memuat E5-small, IndoBERTweet, atau TF-IDF klasik.
     """
     mulai_waktu = time.perf_counter()
+
+    aktif_mode_bs = is_mode_bank_soal_saja() if mode_bank_soal_saja is None else bool(mode_bank_soal_saja)
+    label_mode = "Bank Soal saja (cloud)" if aktif_mode_bs else "Lengkap (lokal)"
 
     if susunan is None:
         susunan = SUSUNAN_AKTIF.strip().upper()
@@ -1559,6 +1567,9 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             'keputusan_router': "teruskan",
             'router_penjawab': "tidak_ada",
             'langkah_penjawab': "gerbang_keras",
+            'mode_aktif': label_mode,
+            'bank_soal_id': None,
+            'bank_soal_skor': None,
             'telemetri_cascade': {
                 'gerbang_keras': f"Topik terlarang / keamanan aktif: {alasan_terlarang}",
                 'indobertweet': {'status': 'dilewati', 'alasan': 'Gerbang keras keamanan aktif di Langkah 0'},
@@ -1612,6 +1623,9 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             'keputusan_router': "teruskan",
             'router_penjawab': "tidak_ada",
             'langkah_penjawab': "gerbang_keras_bukti_bayar",
+            'mode_aktif': label_mode,
+            'bank_soal_id': None,
+            'bank_soal_skor': None,
             'telemetri_cascade': {
                 'gerbang_keras': "Bukti bayar aktif di Langkah 0",
                 'indobertweet': {'status': 'dilewati', 'alasan': 'Kanal bukti bayar wajib dialihkan ke staf'},
@@ -1635,8 +1649,13 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
     # LANGKAH 1: COCOK LANGSUNG BANK SOAL BERULANG (ambang 0.90)
     # ------------------------------------------------------------------
     matched_bs, skor_bs = cocokkan_langsung_bank_soal(pesan_normal, ambang=0.90)
+    bs_id_tercocok = None
+    alasan_gagal_bs = f"Skor kemiripan Bank Soal ({skor_bs:.2f}) di bawah ambang 0.90."
+    overlap_gagal_bs = None
+
     if matched_bs is not None:
         bs_id = matched_bs['id']
+        bs_id_tercocok = bs_id
         bs_boleh = matched_bs.get('boleh_jawab', 'Ya')
         bs_status = matched_bs.get('status_verifikasi', '')
 
@@ -1655,6 +1674,9 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
                 'keputusan_router': "teruskan",
                 'router_penjawab': "tidak_ada",
                 'langkah_penjawab': "bank_soal_belum_verifikasi",
+                'mode_aktif': label_mode,
+                'bank_soal_id': bs_id,
+                'bank_soal_skor': round(skor_bs, 4),
                 'telemetri_cascade': {
                     'bank_soal': {'status': 'eskalasi', 'alasan': f'Cocok {bs_id} (skor {skor_bs:.2f}) namun status verifikasi: {bs_status}'},
                     'indobertweet': {'status': 'dilewati', 'alasan': 'Bank soal cocok tapi belum diverifikasi'},
@@ -1679,6 +1701,9 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
             if sukses_bs:
                 res_bs['langkah_penjawab'] = "bank_soal"
                 res_bs['router_penjawab'] = "bank_soal"
+                res_bs['mode_aktif'] = label_mode
+                res_bs['bank_soal_id'] = bs_id
+                res_bs['bank_soal_skor'] = round(skor_bs, 4)
                 res_bs['telemetri_cascade'] = {
                     'bank_soal': {'status': 'jawab', 'alasan': f"Cocok {bs_id} (skor {skor_bs:.2f}) dan lolos gerbang kata ({res_bs['tumpang_tindih_kata']:.2f})"},
                     'indobertweet': {'status': 'dilewati', 'alasan': 'Sudah dijawab oleh bank soal'},
@@ -1687,7 +1712,50 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None) -> 
                     'router_penjawab': 'bank_soal'
                 }
                 return res_bs
-            # Jika gerbang kata bank soal gagal, lanjut ke router (jangan langsung eskalasi)
+            alasan_gagal_bs = res_bs.get('alasan', alasan_gagal_bs)
+            overlap_gagal_bs = res_bs.get('tumpang_tindih_kata')
+            # Jika gerbang kata bank soal gagal pada mode lengkap, lanjut ke router
+
+    # ------------------------------------------------------------------
+    # MODE BANK SOAL SAJA (CLOUD): LANGSUNG KE LANGKAH 5 (ESKALASI AMAN)
+    # Jangan memuat E5-small, IndoBERTweet, atau TF-IDF klasik.
+    # ------------------------------------------------------------------
+    if aktif_mode_bs:
+        waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+        return {
+            'jawaban': (
+                f"Pertanyaan Anda berada di luar cakupan informasi otomatis bot "
+                f"atau memerlukan penanganan khusus. "
+                f"Silakan hubungi admin lewat WhatsApp resmi kampus pada jam layanan {JAM_LAYANAN_TEKS}."
+            ),
+            'sumber': "",
+            'kelas_router': matched_bs.get('intent', 'lainnya') if matched_bs else "lainnya",
+            'keyakinan': round(skor_bs, 4),
+            'peluang_eskalasi': 1.0,
+            'keputusan_router': "teruskan",
+            'router_penjawab': "tidak_ada",
+            'langkah_penjawab': "eskalasi_aman",
+            'mode_aktif': label_mode,
+            'bank_soal_id': bs_id_tercocok,
+            'bank_soal_skor': round(skor_bs, 4),
+            'telemetri_cascade': {
+                'bank_soal': {'status': 'eskalasi', 'alasan': alasan_gagal_bs},
+                'indobertweet': {'status': 'dilewati', 'alasan': 'Mode Bank Soal saja (cloud) aktif'},
+                'klasik': {'status': 'dilewati', 'alasan': 'Mode Bank Soal saja (cloud) aktif'},
+                'aturan': {'status': 'dilewati', 'alasan': 'Mode Bank Soal saja (cloud) aktif'},
+                'router_penjawab': 'tidak_ada'
+            },
+            'jarak_terbaik': None,
+            'tumpang_tindih_kata': overlap_gagal_bs,
+            'skor_gabungan': None,
+            'susunan': susunan,
+            'kata_isi': [],
+            'keputusan': "teruskan_ke_staf",
+            'alasan': f"Mode Bank Soal saja (cloud): {alasan_gagal_bs} Diteruskan ke admin tanpa memuat model berat.",
+            'dialihkan_oleh': "bank_soal",
+            'potongan_terpakai': [],
+            'waktu_ms': waktu_ms,
+        }
 
     # Jika pengguna memilih satu router spesifik secara manual (bukan cascade)
     mode_str = (router_mode or "").strip().lower()
@@ -1976,7 +2044,7 @@ def jawab_bm25(pesan: str) -> dict:
     raise NotImplementedError("Sistem BM25 belum diaktifkan. Akan diimplementasikan pada tahap T8.")
 
 
-def jawab(pesan: str, sistem: str = "B", router_mode: str = None, susunan: str = None) -> dict:
+def jawab(pesan: str, sistem: str = "B", router_mode: str = None, susunan: str = None, mode_bank_soal_saja: bool = None) -> dict:
     """
     Fungsi utama antarmuka bot.
     Parameter:
@@ -1984,11 +2052,12 @@ def jawab(pesan: str, sistem: str = "B", router_mode: str = None, susunan: str =
       - sistem: pilihan sistem ("B" | "A" | "BM25")
       - router_mode: pilihan router ("cascade" | "indobertweet" | "klasik" | "aturan")
       - susunan: pilihan susunan sistem B ("V1" | "V2" | "V3")
+      - mode_bank_soal_saja: override saklar mode (True = Bank Soal saja / cloud, False = Lengkap / lokal, None = otomatis)
     Mengembalikan dict hasil lengkap.
     """
     sistem_bersih = sistem.strip().upper()
     if sistem_bersih == "B" or "B " in sistem_bersih:
-        return jawab_sistem_b(pesan, router_mode=router_mode, susunan=susunan)
+        return jawab_sistem_b(pesan, router_mode=router_mode, susunan=susunan, mode_bank_soal_saja=mode_bank_soal_saja)
     elif sistem_bersih == "A":
         return jawab_gemini(pesan)
     elif sistem_bersih == "BM25":

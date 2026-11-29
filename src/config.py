@@ -72,6 +72,33 @@ ROUTER_CONFIG_FILE  = "router_config.json"
 # Cukup ubah nilai ini untuk beralih jenis router tanpa mengubah kode lain
 ROUTER_AKTIF = "indobertweet"
 
+
+# --- Saklar Mode Bank Soal Saja (untuk Streamlit Cloud agar RAM < 1 GB) ---
+def is_mode_bank_soal_saja() -> bool:
+    """
+    Menentukan apakah bot berjalan dalam Mode Bank Soal Saja (tanpa E5-small / IndoBERTweet).
+    Urutan prioritas:
+      1. Environment variable MODE_BANK_SOAL_SAJA ("true"/"1"/"ya" -> True, "false"/"0"/"tidak" -> False)
+      2. Deteksi otomatis Streamlit Community Cloud (/mount/src, STREAMLIT_SHARING_MODE, /home/appuser, /home/adminuser)
+      3. Default: False (mode lengkap di laptop/localhost)
+    """
+    env_val = os.environ.get("MODE_BANK_SOAL_SAJA")
+    if env_val is not None and env_val.strip() != "":
+        return env_val.strip().lower() in {"1", "true", "yes", "ya", "on"}
+
+    if (
+        str(ROOT).replace("\\", "/").startswith("/mount/src")
+        or os.environ.get("STREAMLIT_SHARING_MODE") is not None
+        or os.environ.get("HOME") in ("/home/appuser", "/home/adminuser")
+        or os.environ.get("HOSTNAME", "").startswith("streamlit-")
+    ):
+        return True
+
+    return False
+
+
+MODE_BANK_SOAL_SAJA = is_mode_bank_soal_saja()
+
 # --- Tiga Susunan Sistem (Tahap Penutupan) ---
 # Pilihan:
 # "V1" (sekarang): router -> pencarian -> gerbang kata kunci (default saat ini, jangan diubah)

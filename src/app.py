@@ -27,7 +27,7 @@ from config import (
     ROUTER_AKTIF, ROUTER_CONFIDENCE_THRESHOLD, SEARCH_DISTANCE_THRESHOLD,
     SUSUNAN_AKTIF
 )
-from bot import jawab, get_embedding_model, get_chroma_collection
+from bot import jawab, get_chroma_collection, init_bank_soal_matcher
 
 # --- Pengaturan Halaman Streamlit ---
 st.set_page_config(
@@ -46,19 +46,19 @@ LOG_COLUMNS = ["waktu", "pertanyaan", "sistem", "router", "keputusan", "sumber",
 # FUNGSI UTILITAS & RESOURCE CACHING
 # ==============================================================
 
-@st.cache_resource(show_spinner="Memuat indeks Chroma DB dan model embedding E5...")
+@st.cache_resource(show_spinner="Memuat indeks Chroma DB dan Bank Soal...")
 def muat_sumber_daya():
     """
-    Memuat model embedding E5 dan basis data Chroma sekali saja.
-    Streamlit menjalankan ulang skrip pada tiap interaksi pengguna,
-    fungsi ini mencegah pemuatan ulang yang memakan waktu dan memori.
+    Memuat basis data Chroma dan pencocok Bank Soal sekali saja saat startup.
+    Model embedding E5-small dan router IndoBERTweet dimuat secara lazy (on-demand)
+    agar konsumsi memori startup dingin tetap rendah.
     """
-    model = get_embedding_model()
     koleksi = get_chroma_collection()
+    init_bank_soal_matcher()
     return {
         "status": "siap",
         "total_dokumen": koleksi.count(),
-        "model_nama": "intfloat/multilingual-e5-small",
+        "model_nama": "intfloat/multilingual-e5-small (lazy)",
     }
 
 

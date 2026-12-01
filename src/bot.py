@@ -379,6 +379,53 @@ def klasifikasi_router(teks: str) -> tuple[str, float]:
 # PENGECEKAN ATURAN KHUSUS & KEAMANAN
 # ==============================================================
 
+def periksa_pesan_tanpa_isi(pesan: str) -> tuple[bool, str]:
+    """
+    Gerbang awal sebelum Bank Soal, router, dan ChromaDB untuk mendeteksi pesan
+    tanpa isi yang dapat dijawab (pesan kosong/tanda baca saja, 'Pesan ini dihapus'
+    beserta tambahan pengisi seperti 'sudah kak'/'ya kak', atau penanda media
+    seperti '<gambar tidak disertakan>' tanpa pertanyaan bermakna).
+    Tidak menangkap pertanyaan asli yang memakai kata 'pesan' atau 'dihapus'.
+    """
+    if pesan is None or not str(pesan).strip():
+        return True, "Pesan kosong tanpa teks."
+
+    teks = str(pesan).strip()
+    if not re.findall(r'[a-z0-9]+', teks.lower()):
+        return True, "Pesan tidak memuat kata atau pertanyaan bermakna."
+
+    pola_placeholder = re.compile(
+        r'(?:'
+        r'\bpesan\s+ini\s+dihapus\b'
+        r'|\banda\s+telah\s+menghapus\s+pesan\s+ini\b'
+        r'|\bpesan\s+telah\s+dihapus\b'
+        r'|<\s*(?:gambar|video|audio|dokumen|stiker|foto|file|media)\s+tidak\s+disertakan\s*>'
+        r'|<\s*media\s+omitted\s*>'
+        r'|\[\s*diteruskan\s*\]'
+        r')',
+        re.IGNORECASE,
+    )
+
+    if not pola_placeholder.search(teks):
+        return False, ""
+
+    sisa = pola_placeholder.sub(' ', teks)
+    sisa_norm = normalisasi(sisa)
+    tokens_sisa = re.findall(r'[a-z0-9]+', sisa_norm.lower())
+
+    kata_pengisi = {
+        'sudah', 'udah', 'sdh', 'ya', 'iya', 'iyaa', 'ok', 'oke', 'okey', 'baik',
+        'makasih', 'terimakasih', 'terima', 'kasih', 'maaf', 'punten', 'permisi',
+        'halo', 'hai', 'assalamualaikum', 'min', 'mimin', 'admin', 'kak', 'ka',
+        'kaka', 'kakak', 'mba', 'mbak', 'mas', 'pak', 'bu', 'bang', 'aja', 'saja',
+        'nih', 'tuh', 'deh', 'dong', 'lah', 'nya', 'yg', 'yang', 'ini', 'itu',
+    }
+    if all(tok in kata_pengisi for tok in tokens_sisa):
+        return True, "Pesan hanya berisi penanda pesan dihapus/media tanpa pertanyaan bermakna."
+
+    return False, ""
+
+
 def periksa_topik_terlarang(pesan: str) -> tuple[bool, str]:
     """
     Memeriksa apakah pesan menyentuh topik terlarang yang wajib dieskalasi.
@@ -2175,6 +2222,43 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None, mod
     # ------------------------------------------------------------------
     # LANGKAH 0: GERBANG KERAS (KEAMANAN PERTAMA — TIDAK BOLEH DI-CASCADE)
     # ------------------------------------------------------------------
+    tanpa_isi, alasan_tanpa_isi = periksa_pesan_tanpa_isi(pesan)
+    if tanpa_isi:
+        waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+        return {
+            'jawaban': (
+                f"Pesan yang Anda kirim tidak memuat pertanyaan atau isi yang dapat diproses otomatis. "
+                f"Silakan ketik pertanyaan Anda atau hubungi admin lewat WhatsApp resmi kampus pada jam layanan {JAM_LAYANAN_TEKS}."
+            ),
+            'sumber': "",
+            'kelas_router': "lainnya",
+            'keyakinan': 1.0,
+            'peluang_eskalasi': 1.0,
+            'keputusan_router': "teruskan",
+            'router_penjawab': "tidak_ada",
+            'langkah_penjawab': "gerbang_keras_pesan_kosong",
+            'mode_aktif': label_mode,
+            'bank_soal_id': None,
+            'bank_soal_skor': None,
+            'telemetri_cascade': {
+                'gerbang_keras': f"Pesan tanpa isi: {alasan_tanpa_isi}",
+                'indobertweet': {'status': 'dilewati', 'alasan': 'Gerbang pesan tanpa isi aktif di Langkah 0'},
+                'klasik': {'status': 'dilewati', 'alasan': 'Gerbang pesan tanpa isi aktif di Langkah 0'},
+                'aturan': {'status': 'dilewati', 'alasan': 'Gerbang pesan tanpa isi aktif di Langkah 0'},
+                'router_penjawab': 'tidak_ada'
+            },
+            'jarak_terbaik': None,
+            'tumpang_tindih_kata': None,
+            'skor_gabungan': None,
+            'susunan': susunan,
+            'kata_isi': [],
+            'keputusan': "teruskan_ke_staf",
+            'alasan': f"Gerbang pesan tanpa isi: {alasan_tanpa_isi}",
+            'dialihkan_oleh': "aturan",
+            'potongan_terpakai': [],
+            'waktu_ms': waktu_ms,
+        }
+
     terlarang, alasan_terlarang = periksa_topik_terlarang(pesan_normal)
     if terlarang:
         waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)

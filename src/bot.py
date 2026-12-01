@@ -989,8 +989,11 @@ def susun_jawaban_bank_ambigu(
     if not potongan_list:
         return False, {'alasan': f"Potongan panduan untuk {nama_bank} tidak ditemukan di basis data."}
 
-    kata_isi = ekstrak_kata_isi(pesan_normal)
-    doc_cek = (" ".join(teks_gabungan_cek)).lower().replace('e-ktm', 'ektm').replace('-', ' ')
+    use_sinonim = alasan_prefix.startswith("Cocok Langsung Bank Soal")
+    pesan_cek = normalisasi_sinonim_bank_soal(pesan_normal) if use_sinonim else pesan_normal
+    kata_isi = ekstrak_kata_isi(pesan_cek)
+    doc_cek_raw = (" ".join(teks_gabungan_cek)).lower().replace('e-ktm', 'ektm')
+    doc_cek = (normalisasi_sinonim_bank_soal(doc_cek_raw) if use_sinonim else doc_cek_raw).replace('-', ' ')
     if kata_isi:
         kata_cocok = [k for k in kata_isi if re.search(r'\b' + re.escape(k) + r'\b', doc_cek)]
         overlap = round(len(kata_cocok) / len(kata_isi), 3)
@@ -1402,6 +1405,29 @@ _BANK_SOAL_VECTORIZER = None
 _BANK_SOAL_TFIDF = None
 _BANK_SOAL_REFS = None
 
+def normalisasi_sinonim_bank_soal(teks: str) -> str:
+    """
+    Menyeragamkan sinonim bahasa santai sebelum pencocokan Bank Soal dan cek overlap Bank Soal:
+      - lewat / pake -> melalui
+      - bayar / membayar -> pembayaran
+      - brimo -> mobile banking bri
+      - ibanking / i-banking -> internet banking
+      - mbca / m-bca -> bca mobile
+      - alfagroup / alfa group -> alfamart
+    Diterapkan identik ke kueri pengguna dan teks referensi setelah gerbang keamanan awal.
+    """
+    if not teks:
+        return ""
+    t = teks.lower()
+    t = re.sub(r'\b(lewat|pake)\b', 'melalui', t)
+    t = re.sub(r'\b(bayar|membayar)\b', 'pembayaran', t)
+    t = re.sub(r'\bbrimo\b', 'mobile banking bri', t)
+    t = re.sub(r'\b(ibanking|i-banking)\b', 'internet banking', t)
+    t = re.sub(r'\b(mbca|m-bca)\b', 'bca mobile', t)
+    t = re.sub(r'\b(alfagroup|alfa group)\b', 'alfamart', t)
+    return re.sub(r'\s+', ' ', t).strip()
+
+
 def init_bank_soal_matcher():
     """Menginisialisasi pencocok langsung Bank Soal Berulang sekali saja."""
     global _BANK_SOAL_DATA, _BANK_SOAL_VECTORIZER, _BANK_SOAL_TFIDF, _BANK_SOAL_REFS
@@ -1417,10 +1443,10 @@ def init_bank_soal_matcher():
     ref_texts = []
     _BANK_SOAL_REFS = []
     for item in _BANK_SOAL_DATA:
-        ref_texts.append(normalisasi(item['pertanyaan_kanonik']))
+        ref_texts.append(normalisasi_sinonim_bank_soal(normalisasi(item['pertanyaan_kanonik'])))
         _BANK_SOAL_REFS.append(item)
         for v in item.get('variasi', []):
-            ref_texts.append(normalisasi(v))
+            ref_texts.append(normalisasi_sinonim_bank_soal(normalisasi(v)))
             _BANK_SOAL_REFS.append(item)
 
     from sklearn.feature_extraction.text import TfidfVectorizer
@@ -1452,7 +1478,7 @@ def _ekstrak_entitas_bank_kanal(teks: str) -> set[str]:
         entitas.add('mandiri')
     if re.search(r'\bpermata\b', t):
         entitas.add('permata')
-    if re.search(r'\balfamart\b', t):
+    if re.search(r'\b(alfamart|alfagroup|alfa group)\b', t):
         entitas.add('alfamart')
     if re.search(r'\bindomaret\b', t):
         entitas.add('indomaret')
@@ -1475,7 +1501,8 @@ def cocokkan_langsung_bank_soal(pesan_normal: str, ambang: float = 0.90) -> tupl
         return None, 0.0
 
     from sklearn.metrics.pairwise import cosine_similarity
-    q_vec = _BANK_SOAL_VECTORIZER.transform([pesan_normal])
+    pesan_sinonim = normalisasi_sinonim_bank_soal(pesan_normal)
+    q_vec = _BANK_SOAL_VECTORIZER.transform([pesan_sinonim])
     sims = cosine_similarity(q_vec, _BANK_SOAL_TFIDF)[0]
 
     entitas_q = _ekstrak_entitas_bank_kanal(pesan_normal)
@@ -1561,10 +1588,12 @@ def eksekusi_jawaban_bank_soal(pesan_normal: str, matched_bs: dict, susunan: str
     sumber_str = f"{nama_sumber} (Bagian: {judul_bagian}, dimasukkan ke indeks: {tgl_berlaku})"
 
     # Langkah 3b: Cek Gerbang Kata (lebih lunak untuk bank soal admin-verified)
-    # Sertakan jejak_judul dan sumber_dokumen untuk memperluas cakupan overlap
-    kata_isi = ekstrak_kata_isi(pesan_normal)
+    # Sertakan jejak_judul dan sumber_dokumen untuk memperluas cakupan overlap, serta normalisasi sinonim
+    kata_isi = ekstrak_kata_isi(normalisasi_sinonim_bank_soal(pesan_normal))
     jejak_full = meta.get('jejak_judul', '') + ' ' + meta.get('judul_bagian', '') + ' ' + sumber_dok
-    doc_cek = (doc_text + ' ' + jejak_full).lower().replace('e-ktm', 'ektm').replace('-', ' ')
+    doc_cek = normalisasi_sinonim_bank_soal(
+        (doc_text + ' ' + jejak_full).lower().replace('e-ktm', 'ektm')
+    ).replace('-', ' ')
     if kata_isi:
         kata_cocok = [k for k in kata_isi if re.search(r'\b' + re.escape(k) + r'\b', doc_cek)]
         overlap = round(len(kata_cocok) / len(kata_isi), 3)

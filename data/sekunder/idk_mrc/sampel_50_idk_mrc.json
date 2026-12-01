@@ -1,0 +1,252 @@
+[
+  {
+    "id": "indonesian--763850210488866893-0-unans-m-1",
+    "split": "test.json",
+    "question": "Berapa luas Pulau Karibia?"
+  },
+  {
+    "id": "indonesian-50478782991949153473-unans-h-2",
+    "split": "valid.json",
+    "question": "Kapan Yahoo! Koprol mulai digunakan di Indonesia dan mulai eror?"
+  },
+  {
+    "id": "indonesian--963528276699653852-0-unans-m-1",
+    "split": "valid.json",
+    "question": "Berapa jumlah kecamatan di kabupaten Bertengah?"
+  },
+  {
+    "id": "indonesian-028878088021351009208-unans-h-2",
+    "split": "test.json",
+    "question": "Dimanakah letak kerajaan Bohemia menurut pemerintah Ceko?"
+  },
+  {
+    "id": "indonesian-536717452237965589171-unans-h-2",
+    "split": "valid.json",
+    "question": "Berapa tinggi Kansas City?"
+  },
+  {
+    "id": "indonesian-067247402062039881157-unans-h-2",
+    "split": "valid.json",
+    "question": "Berapa jumlah kecamatan di Kabupaten Situbondo tahun 1994?"
+  },
+  {
+    "id": "indonesian-555139481143317310141-unans-h-2",
+    "split": "valid.json",
+    "question": "Apakah landasan konstituesi tertulis yang ada di Arab Saudi?"
+  },
+  {
+    "id": "indonesian-75136819243990241691-unans-h-2",
+    "split": "valid.json",
+    "question": "Apa yang dimaksud dengan kritikus sastra menurut buku teori sastra?"
+  },
+  {
+    "id": "indonesian-809355112553354996203-unans-h-2",
+    "split": "test.json",
+    "question": "Siapa ibu presiden wanita pertama Filipina?"
+  },
+  {
+    "id": "indonesian-08117669063664490265-unans-h-2",
+    "split": "valid.json",
+    "question": "apakah mata uang yang digunakan di Papua Nugini pada 1795?"
+  },
+  {
+    "id": "indonesian-803383532615953059168-unans-h-2",
+    "split": "test.json",
+    "question": "apakah Film terburuk yang pernah diperankan oleh Putri Marino?"
+  },
+  {
+    "id": "indonesian-085671697378732706207-unans-h-2",
+    "split": "test.json",
+    "question": "Di mana letak pusat kerajaan Bohemia?"
+  },
+  {
+    "id": "indonesian-04736863354397058791-unans-h-2",
+    "split": "test.json",
+    "question": "Siapakah pengawas standar ukuran kertas internasional?"
+  },
+  {
+    "id": "indonesian-4114853397780787734-0-unans-m-1",
+    "split": "valid.json",
+    "question": "Siapa ibu biologi dunia?"
+  },
+  {
+    "id": "indonesian--4618168200270977541-2-unans-m-1",
+    "split": "test.json",
+    "question": "Siapa kepala dari Gereja Bethany?"
+  },
+  {
+    "id": "indonesian-12043550938672840422-unans-h-2",
+    "split": "test.json",
+    "question": "Kapan Helloween dilarang?"
+  },
+  {
+    "id": "indonesian--4054767642533891840-0-unans-h-1",
+    "split": "valid.json",
+    "question": "Berapa jumlah wilayah non-kabupaten di Indonesia?"
+  },
+  {
+    "id": "indonesian-19691465712222872917-unans-h-2",
+    "split": "valid.json",
+    "question": "Apa bahasa mayoritas penduduk Australia yang paling lama dituturkan?"
+  },
+  {
+    "id": "indonesian-08162753647053992162-unans-h-2",
+    "split": "valid.json",
+    "question": "Apakah kebun binatang terburuk di wilayah Sumatera Utara?"
+  },
+  {
+    "id": "indonesian-465952388110231693135-unans-h-2",
+    "split": "valid.json",
+    "question": "Apa pengertian dari hewan karnivora?"
+  },
+  {
+    "id": "indonesian-928564409857773649147-unans-h-2",
+    "split": "valid.json",
+    "question": "Apakah yang dimaksud dengan spesies menurut ahli?"
+  },
+  {
+    "id": "indonesian-99332399154417053065-unans-h-2",
+    "split": "test.json",
+    "question": "Apa manfaat sekam bagi produsen telur asin?"
+  },
+  {
+    "id": "indonesian-157427908315098820125-unans-h-2",
+    "split": "test.json",
+    "question": "Siapakah yang melarang Istilah Genosida?"
+  },
+  {
+    "id": "indonesian-28735999896811702314-unans-h-2",
+    "split": "valid.json",
+    "question": "Siapakah tokoh dalam wiracarita Mahabharata yang memiliki banyak ilmu kesaktian?"
+  },
+  {
+    "id": "indonesian--3931340897420195509-1-unans-m-1",
+    "split": "test.json",
+    "question": "Kapankah teknologi STD muncul pertama kali?"
+  },
+  {
+    "id": "indonesian--7138877202400913133-0-unans-m-1",
+    "split": "valid.json",
+    "question": "Siapa pemimpin terburuk Kerajaan Majapahit?"
+  },
+  {
+    "id": "indonesian-630993984240761776191-unans-h-2",
+    "split": "test.json",
+    "question": "Mengapa PT. Kharisma Starvision Plus didirikan?"
+  },
+  {
+    "id": "indonesian-699744093509657077153-unans-h-2",
+    "split": "test.json",
+    "question": "Kapankah tiongkok bagian utara menjadi negara republik?"
+  },
+  {
+    "id": "indonesian-3090441137268449671-1-unans-m-1",
+    "split": "test.json",
+    "question": "Kapan Masjid Shah dihancurkan?"
+  },
+  {
+    "id": "indonesian--6830203592631087359-0-unans-m-1",
+    "split": "test.json",
+    "question": "Kapan Katolik masuk ke Arab?"
+  },
+  {
+    "id": "indonesian-7338514905424810434-0-unans-m-1",
+    "split": "valid.json",
+    "question": "Kapan Toko Gunung Agung ditutup?"
+  },
+  {
+    "id": "indonesian-26429787371377438338-unans-h-2",
+    "split": "test.json",
+    "question": "Mengapa nomor atom Iodin 53?"
+  },
+  {
+    "id": "indonesian-4663139031108966163-1-unans-m-1",
+    "split": "test.json",
+    "question": "Kapan GBI Bethany dihapus?"
+  },
+  {
+    "id": "indonesian-395137276152949931173-unans-h-2",
+    "split": "valid.json",
+    "question": "Kapan suami Permaisuri Ana lahir?"
+  },
+  {
+    "id": "indonesian-0426116372962619813-unans-h-2",
+    "split": "valid.json",
+    "question": "Apakah jenis hiu terkecil di dunia?"
+  },
+  {
+    "id": "indonesian-906864213249430719225-unans-h-2",
+    "split": "test.json",
+    "question": "Di manakah letak kantor pemerintahan Granada?"
+  },
+  {
+    "id": "indonesian-653141378198196131102-unans-h-2",
+    "split": "valid.json",
+    "question": "Kapan HootSuite dilarang?"
+  },
+  {
+    "id": "indonesian--8460938994222534364-0-unans-h-1",
+    "split": "test.json",
+    "question": "Berapa frekuensi Radio Cawang?"
+  },
+  {
+    "id": "indonesian-416566411757526890222-unans-h-2",
+    "split": "valid.json",
+    "question": "Berapakah luas negara wales pada 2012?"
+  },
+  {
+    "id": "indonesian--2275262933629824418-0-unans-h-1",
+    "split": "valid.json",
+    "question": "Berapa banyak jumlah bilangan bulat?"
+  },
+  {
+    "id": "indonesian-6305089502579173274-0-unans-m-1",
+    "split": "valid.json",
+    "question": "Berapa jumlah desa di Kabupaten Timur?"
+  },
+  {
+    "id": "indonesian-741772868635457368229-unans-h-2",
+    "split": "test.json",
+    "question": "Apa itu pramuka penggalang menurut ilmu sosial?"
+  },
+  {
+    "id": "indonesian--6843182450878715796-1-unans-h-1",
+    "split": "valid.json",
+    "question": "Apa alat penyimpan audio yang diproduksi hingga kini?"
+  },
+  {
+    "id": "indonesian-76215130743555526261-unans-h-2",
+    "split": "valid.json",
+    "question": "berapakah luas Kebun Binatang Siantar pada tahun 2021?"
+  },
+  {
+    "id": "indonesian-7350679252404486433-10-unans-m-1",
+    "split": "test.json",
+    "question": "Dimana Raja Barat hilang?"
+  },
+  {
+    "id": "indonesian--9157562377195584882-0-unans-m-1",
+    "split": "valid.json",
+    "question": "Apa yang dimaksud dengan Cause Monroges?"
+  },
+  {
+    "id": "indonesian-648078976111292085238-unans-h-2",
+    "split": "valid.json",
+    "question": "Siapa pembuat manga Shonen?"
+  },
+  {
+    "id": "indonesian-730781578072338061226-unans-h-2",
+    "split": "valid.json",
+    "question": "Apakah cara berkembang biak ular Bakas?"
+  },
+  {
+    "id": "indonesian-8204961227222900208-7-unans-m-1",
+    "split": "test.json",
+    "question": "Siapa yang bukan pendiri Institut Leimena?"
+  },
+  {
+    "id": "indonesian-816742403521636662167-unans-h-2",
+    "split": "valid.json",
+    "question": "Berapa luas kabupaten Lombok Timur bagian kecamatan Selong?"
+  }
+]

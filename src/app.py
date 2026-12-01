@@ -330,11 +330,8 @@ susunan_label_pilihan = "V1 (Standar)"
 
 
 # ==============================================================
-# AREA UTAMA (CHAT & BANNER)
+# AREA UTAMA (CHAT)
 # ==============================================================
-
-# (v) Banner wajib di bagian paling atas
-st.warning("⚠️ **Prototipe uji internal. Isi jawaban BELUM diverifikasi admin. Jangan memasukkan data pribadi.**")
 
 judul_aktif = st.session_state.get("current_session_title", "Percakapan Layanan Administrasi Kampus")
 st.markdown(f"### 💬 {judul_aktif}")

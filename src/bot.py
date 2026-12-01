@@ -172,6 +172,8 @@ def periksa_whitelist_dokumen_resmi(teks: str) -> tuple[bool, str]:
         return True, 'kegiatan_pmb'
 
     # 2. Cara melihat / cek / menampilkan kartu EKTM mahasiswa
+    if is_kueri_cara_lihat_ektm(t):
+        return True, 'kegiatan_pmb'
     pola_lihat = r'\b(cara|bagaimana|gimana|bisa)\b.*?\b(lihat|melihat|cek|mengecek|menampilkan|buka)\b.*?\b(ektm|e-ktm|kartu mahasiswa|student id)\b'
     if re.search(pola_lihat, t):
         return True, 'kegiatan_pmb'
@@ -405,7 +407,7 @@ def periksa_topik_terlarang(pesan: str) -> tuple[bool, str]:
         return True, "Pengecekan nominal pribadi dan status tagihan mahasiswa memerlukan verifikasi sistem internal staf keuangan."
 
     # Angsuran / Cicilan
-    if any(k in pesan_l for k in ['angsuran', 'cicilan', 'danacita']):
+    if any(k in pesan_l for k in ['angsuran', 'cicilan', 'danacita', 'diangsur']):
         return True, "Ketentuan, prosedur, atau permohonan angsuran/cicilan pembayaran kuliah dialihkan langsung ke bagian keuangan."
 
     # Biaya cuti
@@ -778,6 +780,492 @@ def is_kueri_riwayat_pembayaran(teks: str) -> bool:
     return bool(re.search(r'\b(histori|history|riwayat)\b', t) and any(k in t for k in ['bayar', 'pembayaran', 'transaksi', 'kuliah', 'spp', 'tagihan']))
 
 
+BANK_METODE_PANDUAN = {
+    "bni": {
+        "nama": "Bank BNI",
+        "metode": [
+            ("Melalui Transfer ATM BNI", "Melalui Transfer ATM BNI"),
+            ("Melalui Mobile Banking BNI", "Melalui Mobile Banking BNI"),
+            ("Melalui Internet Banking BNI", "Melalui Internet Banking BNI"),
+        ],
+    },
+    "bca": {
+        "nama": "Bank BCA",
+        "metode": [
+            ("Melalui ATM BCA", "Melalui ATM BCA"),
+            ("Melalui BCA Mobile (m-BCA)", "Melalui BCA Mobile (m-BCA)"),
+            ("Melalui KlikBCA Individual", "Melalui KlikBCA Individual"),
+            ("Melalui KlikBCA Bisnis", "Melalui KlikBCA Bisnis"),
+            ("Melalui M-BCA (Menu Simcard)", "Melalui M-BCA (Menu Simcard)"),
+        ],
+    },
+    "bri": {
+        "nama": "Bank BRI (BRIVA)",
+        "metode": [
+            ("Melalui Transfer ATM BRI (BRIVA)", "Melalui Transfer ATM BRI (BRIVA)"),
+            ("Melalui Mobile Banking (BRIVA)", "Melalui Mobile Banking"),
+            ("Melalui Internet Banking (BRIVA)", "Melalui Internet Banking"),
+        ],
+    },
+    "mandiri": {
+        "nama": "Bank Mandiri",
+        "metode": [
+            ("Melalui Transfer ATM Mandiri", None),
+            ("Melalui Mandiri Internet Banking (Livin' by Mandiri)", "Melalui Mandiri Internet Banking"),
+        ],
+        "catatan_khusus": {
+            "Melalui Transfer ATM Mandiri": "Belum tersedia langkahnya di panduan resmi (catatan di panduan: tidak ada, tanyakan ke admin atau gunakan Livin' by Mandiri)."
+        },
+    },
+    "bsi": {
+        "nama": "Bank BSI",
+        "metode": [
+            ("Melalui BSI Mobile & BSI NET Banking", "Melalui BSI Mobile & BSI NET Banking"),
+            ("Melalui ATM BSI", "Melalui ATM BSI"),
+        ],
+    },
+    "permata": {
+        "nama": "Bank Permata",
+        "metode": [
+            ("Melalui Transfer Permata (Permata VA)", "Melalui Transfer Permata (Permata VA)"),
+        ],
+    },
+}
+
+
+def deteksi_bank_ambigu(pesan_normal: str) -> str | None:
+    """
+    Mendeteksi pertanyaan pembayaran yang hanya menyebut nama bank (tanpa menyebut metode spesifik
+    seperti ATM, Mobile Banking/BRImo/Livin'/m-BCA, Internet Banking/KlikBCA, atau Teller).
+    Mengembalikan kode bank ('bni', 'bca', 'bri', 'mandiri', 'bsi', 'permata') atau None.
+    """
+    t = pesan_normal.lower().strip()
+    if not t:
+        return None
+
+    # Abaikan topik non-pembayaran-kuliah-via-bank (top up, biaya transfer, batas bayar, histori, antar bank)
+    frasa_bukan_kanal = [
+        'top up', 'topup', 'isi saldo', 'biaya transfer', 'biaya admin', 'limit',
+        'daftar bank', 'bank lain', 'antar bank', 'selain', 'kapan', 'batas',
+        'jatuh tempo', 'tenggat', 'deadline', 'histori', 'history', 'riwayat',
+        'sudah bayar', 'sudah transfer', 'bukti',
+    ]
+    if any(f in t for f in frasa_bukan_kanal):
+        return None
+
+    # Harus mengandung maksud pembayaran / cara bayar
+    pola_maksud_bayar = r'\b(bayar|pembayaran|transfer|cara|langkah|prosedur|tata cara|panduan|tutorial|petunjuk|va|virtual account)\b'
+    if not re.search(pola_maksud_bayar, t):
+        return None
+
+    # Jika sudah menyebut metode spesifik (ATM, Mobile, Internet Banking, Teller, dll.), bukan ambigu
+    pola_metode_spesifik = (
+        r'\b(atm|teller|kasir|cabang|loket|mobile|mbanking|m-banking|m banking|'
+        r'm-bca|mbca|simcard|brimo|livin|internet banking|ibanking|i-banking|'
+        r'ibank|klikbca|klik bca|mandiri online|bsi mobile|bsi-mobile|bsi net|'
+        r'bsi-net|bni mobile)\b|\bib\s+(bni|bri|bca|mandiri|bsi)\b|\b(bni|bri|bca|mandiri|bsi)\s+ib\b'
+    )
+    if re.search(pola_metode_spesifik, t):
+        return None
+
+    bank_terdeteksi = []
+    if re.search(r'\bbni\b', t):
+        bank_terdeteksi.append('bni')
+    if re.search(r'\bbca\b', t):
+        bank_terdeteksi.append('bca')
+    if re.search(r'\b(bri|briva)\b', t):
+        bank_terdeteksi.append('bri')
+    if re.search(r'\bmandiri\b', t):
+        bank_terdeteksi.append('mandiri')
+    if re.search(r'\bpermata\b', t):
+        bank_terdeteksi.append('permata')
+
+    # Untuk BSI, bedakan Bank BSI dari aplikasi BSI.ID / BSI PAY
+    adalah_bank_bsi = bool(
+        re.search(r'\b(bank bsi|va bsi|virtual account bsi|transfer bsi|rekening bsi|setor bsi)\b', t)
+        or (
+            re.search(r'\bbsi\b(?!\s*(\.|id\b|pay\b|-pay\b))', t)
+            and 'bsi id' not in t
+            and 'bsi.id' not in t
+            and 'aplikasi bsi' not in t
+        )
+    )
+    if adalah_bank_bsi:
+        bank_terdeteksi.append('bsi')
+
+    if len(bank_terdeteksi) == 1:
+        return bank_terdeteksi[0]
+    return None
+
+
+def is_kueri_cara_lihat_ektm(teks: str) -> bool:
+    """
+    Mendeteksi pertanyaan tentang cara melihat / membuka / menemukan kartu EKTM mahasiswa
+    (bukan definisi EKTM, bukan cara bayar, bukan status tutup, dan bukan histori pembayaran).
+    """
+    t = teks.lower().strip()
+    if not t:
+        return False
+
+    pengecualian = [
+        'bayar', 'pembayaran', 'transfer', 'tagihan', 'riwayat', 'histori', 'history',
+        'definisi', 'arti', 'pengertian', 'fungsi', 'kegunaan', 'apa itu',
+        'status', 'ditutup', 'dibuka', 'login', 'masuk akun', 'registrasi', 'daftar',
+        'top up', 'topup', 'isi saldo', 'saldo', 'xplore', 'inbox', 'bsi pay', 'motionpay',
+    ]
+    if any(p in t for p in pengecualian):
+        return False
+
+    ada_subjek = bool(re.search(r'\b(ektm|e-ktm|kartu mahasiswa|kartu tanda mahasiswa|kartu e-ktm|kartu ektm|student id)\b', t))
+    ada_aksi = bool(re.search(r'\b(lihat|melihat|liat|cek|mengecek|buka|membuka|tampil|tampilkan|menampilkan|nampilin|letak|dimana|di mana)\b', t))
+    return ada_subjek and ada_aksi
+
+
+def _ambil_chunk_berdasarkan_judul(col, judul_bagian_target: str) -> tuple[str | None, dict | None]:
+    """Mengambil teks dan metadata satu potongan dokumen berdasarkan judul_bagian persisnya."""
+    res_db = col.get(where={"judul_bagian": judul_bagian_target})
+    if res_db and res_db.get('documents'):
+        return res_db['documents'][0], res_db['metadatas'][0]
+    return None, None
+
+
+def susun_jawaban_bank_ambigu(
+    pesan_normal: str,
+    bank_kode: str,
+    susunan: str = "V1",
+    mulai_waktu: float = None,
+    kls_router: str = "pembayaran_umum",
+    conf_router: float = 1.0,
+    p_esk: float = 0.0,
+    min_overlap: float = MIN_OVERLAP_KATA,
+    jarak_terbaik: float = 0.0,
+    alasan_prefix: str = "",
+) -> tuple[bool, dict]:
+    """
+    Menyusun jawaban berisi seluruh metode pembayaran yang tersedia di panduan resmi
+    untuk bank yang disebut secara umum (tanpa menyebut ATM / Mobile / Internet Banking).
+    """
+    if mulai_waktu is None:
+        mulai_waktu = time.perf_counter()
+
+    info_bank = BANK_METODE_PANDUAN.get(bank_kode)
+    if not info_bank:
+        return False, {'alasan': f"Konfigurasi panduan untuk bank '{bank_kode}' tidak ditemukan."}
+
+    col = get_chroma_collection()
+    nama_bank = info_bank["nama"]
+    catatan_khusus = info_bank.get("catatan_khusus", {})
+
+    bagian_terkumpul = []
+    potongan_list = []
+    teks_gabungan_cek = []
+    judul_bagian_list = []
+    nama_sumber = "Penjelasan_Fitur_EKTM_BSI_ID_Lengkap update.docx"
+    tgl_berlaku = "2026-11-09"
+
+    for label_tampil, judul_db in info_bank["metode"]:
+        if judul_db is None:
+            cat = catatan_khusus.get(label_tampil, "Belum tersedia di panduan resmi.")
+            bagian_terkumpul.append((label_tampil, cat))
+            teks_gabungan_cek.append(f"{label_tampil} {cat}")
+            continue
+
+        doc_text, meta = _ambil_chunk_berdasarkan_judul(col, judul_db)
+        if not doc_text or not meta:
+            continue
+
+        nama_sumber = meta.get('nama_berkas', nama_sumber)
+        tgl_berlaku = meta.get('tanggal_berlaku', tgl_berlaku)
+        judul_bagian_list.append(meta.get('judul_bagian', judul_db))
+        teks_bersih = re.sub(r'^\[Bagian:[^\]]+\]\s*', '', doc_text.strip(), flags=re.MULTILINE).strip()
+        bagian_terkumpul.append((label_tampil, teks_bersih))
+        teks_gabungan_cek.append(doc_text + " " + meta.get('jejak_judul', ''))
+        potongan_list.append({
+            'teks': doc_text,
+            'jarak': jarak_terbaik,
+            'metadata': meta,
+        })
+
+    if not potongan_list:
+        return False, {'alasan': f"Potongan panduan untuk {nama_bank} tidak ditemukan di basis data."}
+
+    kata_isi = ekstrak_kata_isi(pesan_normal)
+    doc_cek = (" ".join(teks_gabungan_cek)).lower().replace('e-ktm', 'ektm').replace('-', ' ')
+    if kata_isi:
+        kata_cocok = [k for k in kata_isi if re.search(r'\b' + re.escape(k) + r'\b', doc_cek)]
+        overlap = round(len(kata_cocok) / len(kata_isi), 3)
+    else:
+        overlap = 1.0
+
+    skor_gabungan = None
+    if susunan == "V3":
+        sim_kosinus = max(0.0, 1.0 - jarak_terbaik)
+        skor_gabungan = round(0.5 * sim_kosinus + 0.5 * overlap, 4)
+        if skor_gabungan < AMBANG_V3:
+            waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+            return False, {
+                'jawaban': (
+                    f"Informasi mengenai hal tersebut belum tercantum dengan jelas pada dokumen resmi kampus. "
+                    f"Silakan hubungi admin lewat WhatsApp resmi kampus pada jam layanan {JAM_LAYANAN_TEKS}."
+                ),
+                'sumber': "",
+                'kelas_router': kls_router,
+                'keyakinan': conf_router,
+                'peluang_eskalasi': p_esk,
+                'keputusan_router': "teruskan",
+                'jarak_terbaik': jarak_terbaik,
+                'tumpang_tindih_kata': overlap,
+                'skor_gabungan': skor_gabungan,
+                'susunan': susunan,
+                'kata_isi': kata_isi,
+                'keputusan': "teruskan_ke_staf",
+                'alasan': f"Skor gabungan V3 ({skor_gabungan:.3f}) di bawah ambang batas ({AMBANG_V3}).",
+                'dialihkan_oleh': "gerbang",
+                'potongan_terpakai': potongan_list,
+                'waktu_ms': waktu_ms,
+            }
+    elif overlap < min_overlap:
+        waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+        return False, {
+            'jawaban': (
+                f"Informasi mengenai hal tersebut belum tercantum dengan jelas pada dokumen resmi kampus. "
+                f"Silakan hubungi admin lewat WhatsApp resmi kampus pada jam layanan {JAM_LAYANAN_TEKS}."
+            ),
+            'sumber': "",
+            'kelas_router': kls_router,
+            'keyakinan': conf_router,
+            'peluang_eskalasi': p_esk,
+            'keputusan_router': "teruskan",
+            'jarak_terbaik': jarak_terbaik,
+            'tumpang_tindih_kata': overlap,
+            'skor_gabungan': None,
+            'susunan': susunan,
+            'kata_isi': kata_isi,
+            'keputusan': "teruskan_ke_staf",
+            'alasan': f"Tumpang tindih kata isi ({overlap:.2f}) di bawah batas minimum ({min_overlap:.2f}).",
+            'dialihkan_oleh': "gerbang",
+            'potongan_terpakai': potongan_list,
+            'waktu_ms': waktu_ms,
+        }
+
+    jumlah_metode = len(bagian_terkumpul)
+    if jumlah_metode == 1:
+        pembuka = f"Halo! Untuk melakukan pembayaran kuliah melalui **{nama_bank}**, panduan resmi mencantumkan 1 metode berikut:\n\n"
+    else:
+        pembuka = (
+            f"Halo! Untuk pembayaran kuliah melalui **{nama_bank}**, di panduan resmi terdapat "
+            f"**{jumlah_metode} metode** yang bisa dipilih. Berikut langkah-langkah masing-masing metode:\n\n"
+        )
+
+    blok_metode = []
+    for idx_m, (label_tampil, isi_teks) in enumerate(bagian_terkumpul, 1):
+        blok_metode.append(f"**{idx_m}. {label_tampil}**\n{isi_teks}")
+
+    penutup = (
+        "\n\nSilakan pilih metode yang paling sesuai dengan Anda. "
+        "Pastikan selalu menyimpan bukti transaksi ya!"
+    )
+    teks_jawaban = pembuka + "\n\n".join(blok_metode) + penutup
+
+    daftar_bagian_str = ", ".join(judul_bagian_list)
+    sumber_str = f"{nama_sumber} (Bagian: {daftar_bagian_str}, dimasukkan ke indeks: {tgl_berlaku})"
+    waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+    alasan_detail = (
+        f"{alasan_prefix}Pertanyaan menyebut {nama_bank} secara umum; menampilkan seluruh {jumlah_metode} "
+        f"metode dari panduan resmi (overlap leksikal: {overlap:.2f})."
+    )
+
+    return True, {
+        'jawaban': teks_jawaban,
+        'sumber': sumber_str,
+        'kelas_router': kls_router,
+        'keyakinan': conf_router,
+        'peluang_eskalasi': p_esk,
+        'keputusan_router': "jawab",
+        'jarak_terbaik': jarak_terbaik,
+        'tumpang_tindih_kata': overlap,
+        'skor_gabungan': skor_gabungan if susunan == "V3" else 1.0,
+        'susunan': susunan,
+        'kata_isi': kata_isi,
+        'keputusan': "jawab",
+        'alasan': alasan_detail,
+        'dialihkan_oleh': "-",
+        'potongan_terpakai': potongan_list,
+        'waktu_ms': waktu_ms,
+    }
+
+
+def susun_jawaban_cara_lihat_ektm(
+    pesan_normal: str,
+    susunan: str = "V1",
+    mulai_waktu: float = None,
+    kls_router: str = "kegiatan_pmb",
+    conf_router: float = 1.0,
+    p_esk: float = 0.0,
+    min_overlap: float = MIN_OVERLAP_KATA,
+    jarak_terbaik: float = 0.0,
+    alasan_prefix: str = "",
+) -> tuple[bool, dict]:
+    """
+    Menyusun jawaban langkah-langkah melihat EKTM dimulai dari Beranda Utama
+    berdasarkan potongan resmi DOC006 (Beranda Utama, Navigasi Bawah, dan Sidebar).
+    """
+    if mulai_waktu is None:
+        mulai_waktu = time.perf_counter()
+
+    col = get_chroma_collection()
+    target_bagian = [
+        "2. Beranda Utama (Dashboard E-KTM Digital)",
+        "Navigasi Bawah (Bottom Bar Utama)",
+        "Kategori NAVIGATION",
+    ]
+
+    potongan_list = []
+    teks_cek_list = []
+    nama_sumber = "Penjelasan_Fitur_EKTM_BSI_ID_Lengkap update.docx"
+    tgl_berlaku = "2026-11-09"
+
+    for jb in target_bagian:
+        doc_text, meta = _ambil_chunk_berdasarkan_judul(col, jb)
+        if doc_text and meta:
+            nama_sumber = meta.get('nama_berkas', nama_sumber)
+            tgl_berlaku = meta.get('tanggal_berlaku', tgl_berlaku)
+            teks_cek_list.append(doc_text + " " + meta.get('jejak_judul', ''))
+            potongan_list.append({
+                'teks': doc_text,
+                'jarak': jarak_terbaik,
+                'metadata': meta,
+            })
+
+    if not potongan_list:
+        return False, {'alasan': "Potongan panduan Beranda Utama EKTM tidak ditemukan di basis data."}
+
+    teks_jawaban = (
+        "Halo! Untuk melihat **Kartu Mahasiswa Digital (E-KTM)**, berikut langkah-langkahnya dimulai dari **Beranda Utama**:\n\n"
+        "1. Di **Beranda Utama**, EKTM sudah tampil sebagai kartu digital hitam berlogo Universitas BSI, berisi Nama Lengkap, NIM, Program Studi dan Jenjang, Kode Kelas, dan Tahun Masuk/Semester berjalan.\n"
+        "2. Kalau sedang di menu lain, ketuk **E-KTM** di navigasi bawah, atau di Sidebar pilih **E-KTM - Profil Mahasiswa**, untuk kembali ke kartu itu.\n\n"
+        "Semoga membantu!"
+    )
+
+    kata_isi = ekstrak_kata_isi(pesan_normal)
+    doc_cek = (" ".join(teks_cek_list) + " " + teks_jawaban).lower().replace('e-ktm', 'ektm').replace('-', ' ')
+    if kata_isi:
+        kata_cocok = [k for k in kata_isi if re.search(r'\b' + re.escape(k) + r'\b', doc_cek)]
+        overlap = round(len(kata_cocok) / len(kata_isi), 3)
+    else:
+        overlap = 1.0
+
+    skor_gabungan = None
+    if susunan == "V3":
+        skor_gabungan = round(0.5 * max(0.0, 1.0 - jarak_terbaik) + 0.5 * overlap, 4)
+        if skor_gabungan < AMBANG_V3:
+            waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+            return False, {
+                'jawaban': (
+                    f"Informasi mengenai hal tersebut belum tercantum dengan jelas pada dokumen resmi kampus. "
+                    f"Silakan hubungi admin lewat WhatsApp resmi kampus pada jam layanan {JAM_LAYANAN_TEKS}."
+                ),
+                'sumber': "",
+                'kelas_router': kls_router,
+                'keyakinan': conf_router,
+                'peluang_eskalasi': p_esk,
+                'keputusan_router': "teruskan",
+                'jarak_terbaik': jarak_terbaik,
+                'tumpang_tindih_kata': overlap,
+                'skor_gabungan': skor_gabungan,
+                'susunan': susunan,
+                'kata_isi': kata_isi,
+                'keputusan': "teruskan_ke_staf",
+                'alasan': f"Skor gabungan V3 ({skor_gabungan:.3f}) di bawah ambang batas ({AMBANG_V3}).",
+                'dialihkan_oleh': "gerbang",
+                'potongan_terpakai': potongan_list,
+                'waktu_ms': waktu_ms,
+            }
+    elif overlap < min_overlap:
+        waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+        return False, {
+            'jawaban': (
+                f"Informasi mengenai hal tersebut belum tercantum dengan jelas pada dokumen resmi kampus. "
+                f"Silakan hubungi admin lewat WhatsApp resmi kampus pada jam layanan {JAM_LAYANAN_TEKS}."
+            ),
+            'sumber': "",
+            'kelas_router': kls_router,
+            'keyakinan': conf_router,
+            'peluang_eskalasi': p_esk,
+            'keputusan_router': "teruskan",
+            'jarak_terbaik': jarak_terbaik,
+            'tumpang_tindih_kata': overlap,
+            'skor_gabungan': None,
+            'susunan': susunan,
+            'kata_isi': kata_isi,
+            'keputusan': "teruskan_ke_staf",
+            'alasan': f"Tumpang tindih kata isi ({overlap:.2f}) di bawah batas minimum ({min_overlap:.2f}).",
+            'dialihkan_oleh': "gerbang",
+            'potongan_terpakai': potongan_list,
+            'waktu_ms': waktu_ms,
+        }
+
+    sumber_str = f"{nama_sumber} (Bagian: 2. Beranda Utama (Dashboard E-KTM Digital), Navigasi Bawah, Sidebar NAVIGATION, dimasukkan ke indeks: {tgl_berlaku})"
+    waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
+
+    return True, {
+        'jawaban': teks_jawaban,
+        'sumber': sumber_str,
+        'kelas_router': kls_router,
+        'keyakinan': conf_router,
+        'peluang_eskalasi': p_esk,
+        'keputusan_router': "jawab",
+        'jarak_terbaik': jarak_terbaik,
+        'tumpang_tindih_kata': overlap,
+        'skor_gabungan': skor_gabungan if susunan == "V3" else 1.0,
+        'susunan': susunan,
+        'kata_isi': kata_isi,
+        'keputusan': "jawab",
+        'alasan': f"{alasan_prefix}Langkah melihat EKTM dari Beranda Utama disusun dari panduan resmi (overlap leksikal: {overlap:.2f}).",
+        'dialihkan_oleh': "-",
+        'potongan_terpakai': potongan_list,
+        'waktu_ms': waktu_ms,
+    }
+
+
+def eksekusi_jalur_aturan(pesan_normal: str, susunan: str = "V1", mulai_waktu: float = None) -> tuple[bool, dict, str]:
+    """
+    Menjalankan pencocokan jalur aturan (segmen panduan, bank ambigu, dan cara lihat EKTM).
+    Mengembalikan (sukses, hasil_dict, label_cocok).
+    """
+    if mulai_waktu is None:
+        mulai_waktu = time.perf_counter()
+
+    rule_segmen = cocokkan_segmen_aturan(pesan_normal)
+    if rule_segmen is not None:
+        sukses_r, res_r = eksekusi_jawaban_segmen_aturan(pesan_normal, rule_segmen, susunan=susunan, mulai_waktu=mulai_waktu)
+        return sukses_r, res_r, f"segmen {rule_segmen['id']} ({rule_segmen['target_judul']})"
+
+    bank_ambigu = deteksi_bank_ambigu(pesan_normal)
+    if bank_ambigu:
+        sukses_b, res_b = susun_jawaban_bank_ambigu(
+            pesan_normal,
+            bank_ambigu,
+            susunan=susunan,
+            mulai_waktu=mulai_waktu,
+            kls_router="aturan_bank_ambigu",
+            min_overlap=MIN_OVERLAP_KATA,
+        )
+        return sukses_b, res_b, f"bank ambigu {bank_ambigu.upper()}"
+
+    if is_kueri_cara_lihat_ektm(pesan_normal):
+        sukses_e, res_e = susun_jawaban_cara_lihat_ektm(
+            pesan_normal,
+            susunan=susunan,
+            mulai_waktu=mulai_waktu,
+            kls_router="aturan_ektm",
+            min_overlap=MIN_OVERLAP_KATA,
+        )
+        return sukses_e, res_e, "cara melihat EKTM"
+
+    return False, {'alasan': 'Tidak ada segmen aturan yang cocok secara spesifik / ambigu'}, ""
+
+
 def cocokkan_segmen_aturan(pesan_normal: str) -> dict | None:
     """Mencocokkan frasa pertanyaan dengan segmen spesifik Dokumen Panduan BSI.ID."""
     matches = []
@@ -950,9 +1438,36 @@ def get_bank_soal_stats() -> dict:
     }
 
 
+def _ekstrak_entitas_bank_kanal(teks: str) -> set[str]:
+    """Mengekstrak nama bank atau gerai pembayaran dari teks untuk mencegah tabrakan lintas-bank pada TF-IDF."""
+    t = teks.lower()
+    entitas = set()
+    if re.search(r'\bbni\b', t):
+        entitas.add('bni')
+    if re.search(r'\b(bca|klikbca|klik bca|mbca|m-bca)\b', t):
+        entitas.add('bca')
+    if re.search(r'\b(bri|briva|brimo)\b', t):
+        entitas.add('bri')
+    if re.search(r'\b(mandiri|livin)\b', t):
+        entitas.add('mandiri')
+    if re.search(r'\bpermata\b', t):
+        entitas.add('permata')
+    if re.search(r'\balfamart\b', t):
+        entitas.add('alfamart')
+    if re.search(r'\bindomaret\b', t):
+        entitas.add('indomaret')
+    if re.search(r'\b(bank bsi|atm bsi|bsi mobile|bsi net|va bsi|transfer bsi)\b', t) or (
+        re.search(r'\bbsi\b(?!\s*(\.|id\b|pay\b|-pay\b))', t)
+        and 'bsi id' not in t and 'bsi.id' not in t and 'bsi pay' not in t
+    ):
+        entitas.add('bsi')
+    return entitas
+
+
 def cocokkan_langsung_bank_soal(pesan_normal: str, ambang: float = 0.90) -> tuple[dict | None, float]:
     """
     Mencari apakah pertanyaan cocok langsung dengan Bank Soal Berulang pada ambang calibrated (default: 0.90).
+    Menjaga konsistensi entitas bank/gerai agar kueri bank tertentu (misal ATM BNI) tidak salah cocok ke bank lain (misal ATM BSI).
     Mengembalikan (item_soal | None, skor_kemiripan).
     """
     init_bank_soal_matcher()
@@ -962,13 +1477,26 @@ def cocokkan_langsung_bank_soal(pesan_normal: str, ambang: float = 0.90) -> tupl
     from sklearn.metrics.pairwise import cosine_similarity
     q_vec = _BANK_SOAL_VECTORIZER.transform([pesan_normal])
     sims = cosine_similarity(q_vec, _BANK_SOAL_TFIDF)[0]
-    best_idx = int(np.argmax(sims))
-    best_score = float(sims[best_idx])
 
-    if best_score >= ambang:
-        matched_item = _BANK_SOAL_REFS[best_idx]
-        return matched_item, best_score
-    return None, best_score
+    entitas_q = _ekstrak_entitas_bank_kanal(pesan_normal)
+    cek_konsistensi = bool(entitas_q) and not any(k in pesan_normal for k in ['selain', 'bank lain', 'antar bank'])
+
+    kandidat_indices = np.argsort(sims)[::-1]
+    best_raw_score = float(sims[kandidat_indices[0]]) if len(kandidat_indices) > 0 else 0.0
+
+    for idx in kandidat_indices:
+        score = float(sims[idx])
+        if score < ambang:
+            break
+        matched_item = _BANK_SOAL_REFS[int(idx)]
+        if cek_konsistensi:
+            teks_ref = f"{matched_item.get('pertanyaan_kanonik', '')} {matched_item.get('sumber_dokumen', '')}"
+            entitas_item = _ekstrak_entitas_bank_kanal(teks_ref)
+            if entitas_item and entitas_q.isdisjoint(entitas_item):
+                continue
+        return matched_item, score
+
+    return None, best_raw_score
 
 
 def eksekusi_jawaban_bank_soal(pesan_normal: str, matched_bs: dict, susunan: str = "V1", mulai_waktu: float = None) -> tuple[bool, dict]:
@@ -978,6 +1506,31 @@ def eksekusi_jawaban_bank_soal(pesan_normal: str, matched_bs: dict, susunan: str
     """
     if mulai_waktu is None:
         mulai_waktu = time.perf_counter()
+
+    MIN_OVERLAP_BANK_SOAL = 0.30
+    bs_prefix = f"Cocok Langsung Bank Soal {matched_bs['id']} ({matched_bs['pertanyaan_kanonik']}). "
+
+    bank_ambigu = deteksi_bank_ambigu(pesan_normal)
+    if bank_ambigu:
+        return susun_jawaban_bank_ambigu(
+            pesan_normal,
+            bank_ambigu,
+            susunan=susunan,
+            mulai_waktu=mulai_waktu,
+            kls_router=matched_bs.get('intent', 'pembayaran_umum'),
+            min_overlap=MIN_OVERLAP_BANK_SOAL,
+            alasan_prefix=bs_prefix,
+        )
+
+    if matched_bs.get('id') == 'BS-007' or is_kueri_cara_lihat_ektm(pesan_normal):
+        return susun_jawaban_cara_lihat_ektm(
+            pesan_normal,
+            susunan=susunan,
+            mulai_waktu=mulai_waktu,
+            kls_router=matched_bs.get('intent', 'login_akun'),
+            min_overlap=MIN_OVERLAP_BANK_SOAL,
+            alasan_prefix=bs_prefix,
+        )
 
     col = get_chroma_collection()
     sumber_dok = matched_bs.get('sumber_dokumen', '')
@@ -1341,6 +1894,38 @@ def eksekusi_pencarian_dan_gerbang(pesan_normal: str, susunan: str, kls_router: 
             'kandidat_setelah_filter': kandidat_setelah_filter,
             'waktu_ms': waktu_ms,
         }
+
+    bank_ambigu = deteksi_bank_ambigu(pesan_normal)
+    if bank_ambigu:
+        sukses_ba, res_ba = susun_jawaban_bank_ambigu(
+            pesan_normal,
+            bank_ambigu,
+            susunan=susunan,
+            mulai_waktu=mulai_waktu,
+            kls_router=kls_router,
+            conf_router=conf_router,
+            p_esk=p_esk,
+            min_overlap=MIN_OVERLAP_KATA,
+            jarak_terbaik=jarak_terbaik,
+        )
+        res_ba['kandidat_sebelum_filter'] = kandidat_sebelum_filter
+        res_ba['kandidat_setelah_filter'] = kandidat_setelah_filter
+        return sukses_ba, res_ba
+
+    if is_kueri_cara_lihat_ektm(pesan_normal):
+        sukses_ek, res_ek = susun_jawaban_cara_lihat_ektm(
+            pesan_normal,
+            susunan=susunan,
+            mulai_waktu=mulai_waktu,
+            kls_router=kls_router,
+            conf_router=conf_router,
+            p_esk=p_esk,
+            min_overlap=MIN_OVERLAP_KATA,
+            jarak_terbaik=jarak_terbaik,
+        )
+        res_ek['kandidat_sebelum_filter'] = kandidat_sebelum_filter
+        res_ek['kandidat_setelah_filter'] = kandidat_setelah_filter
+        return sukses_ek, res_ek
 
     skor_gabungan = None
     if susunan in ["V1", "V2"]:
@@ -1772,12 +2357,10 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None, mod
     if mode_str in ["indobertweet", "klasik", "aturan"]:
         # Eksekusi mode non-cascade manual
         if mode_str == "aturan":
-            rule_segmen = cocokkan_segmen_aturan(pesan_normal)
-            if rule_segmen:
-                sukses, res = eksekusi_jawaban_segmen_aturan(pesan_normal, rule_segmen, susunan=susunan, mulai_waktu=mulai_waktu)
-                if sukses:
-                    res['router_penjawab'] = "aturan"
-                    return res
+            sukses, res, _ = eksekusi_jalur_aturan(pesan_normal, susunan=susunan, mulai_waktu=mulai_waktu)
+            if sukses:
+                res['router_penjawab'] = "aturan"
+                return res
             waktu_ms = round((time.perf_counter() - mulai_waktu) * 1000, 2)
             return {
                 'jawaban': f"Pertanyaan Anda berada di luar cakupan informasi otomatis bot. Silakan hubungi admin lewat WhatsApp resmi kampus pada jam layanan {JAM_LAYANAN_TEKS}.",
@@ -1963,20 +2546,16 @@ def jawab_sistem_b(pesan: str, router_mode: str = None, susunan: str = None, mod
         telemetri_cascade['klasik'] = {'status': 'eskalasi', 'alasan': 'Model klasik tidak tersedia'}
 
     # --- LANGKAH 3b: ROUTER ATURAN (RULE-BASED SEGMEN MATCHING) ---
-    rule_segmen = cocokkan_segmen_aturan(pesan_normal)
-    if rule_segmen is not None:
-        sukses_r, res_r = eksekusi_jawaban_segmen_aturan(pesan_normal, rule_segmen, susunan=susunan, mulai_waktu=mulai_waktu)
-        if sukses_r:
-            res_r['router_penjawab'] = "aturan"
-            res_r['langkah_penjawab'] = "aturan"
-            telemetri_cascade['aturan'] = {'status': 'jawab', 'alasan': f"Cocok segmen {rule_segmen['id']} ({rule_segmen['target_judul']}) dan overlap leksikal ({res_r['tumpang_tindih_kata']:.2f}) >= 50%"}
-            telemetri_cascade['router_penjawab'] = "aturan"
-            res_r['telemetri_cascade'] = telemetri_cascade
-            return res_r
-        else:
-            telemetri_cascade['aturan'] = {'status': 'eskalasi', 'alasan': res_r['alasan']}
+    sukses_r, res_r, label_aturan = eksekusi_jalur_aturan(pesan_normal, susunan=susunan, mulai_waktu=mulai_waktu)
+    if sukses_r:
+        res_r['router_penjawab'] = "aturan"
+        res_r['langkah_penjawab'] = "aturan"
+        telemetri_cascade['aturan'] = {'status': 'jawab', 'alasan': f"Cocok {label_aturan} dan overlap leksikal ({res_r['tumpang_tindih_kata']:.2f}) >= 50%"}
+        telemetri_cascade['router_penjawab'] = "aturan"
+        res_r['telemetri_cascade'] = telemetri_cascade
+        return res_r
     else:
-        telemetri_cascade['aturan'] = {'status': 'eskalasi', 'alasan': 'Tidak ada segmen aturan yang cocok secara spesifik / ambigu'}
+        telemetri_cascade['aturan'] = {'status': 'eskalasi', 'alasan': res_r.get('alasan', 'Tidak ada segmen aturan yang cocok secara spesifik / ambigu')}
 
     # --- LANGKAH 4: TANYA BALIK (AMBIGU PENDEK TENTANG "BAYAR") ---
     kata_pesan = pesan_normal.split()

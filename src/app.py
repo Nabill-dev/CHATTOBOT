@@ -451,22 +451,22 @@ for msg in st.session_state.messages:
         detail = msg.get("detail")
         msg_id = msg.get("id")
 
-        # (i) Jawaban panjang ditampilkan 600 karakter pertama dengan tombol 'lihat selengkapnya'
-        if msg["role"] == "assistant" and len(konten) > 600:
-            st.markdown(konten[:600] + "...")
-            with st.expander("📖 Lihat selengkapnya"):
-                st.markdown(konten)
-        else:
-            st.markdown(konten)
+        # Tampilkan isi pesan satu kali secara utuh tanpa pemotongan/pengulangan
+        st.markdown(konten)
 
         # Jika pesan dari asisten dan memiliki metadata teknis
         if detail is not None:
             # (ii) Tampilkan 'Bagian' dan 'dimasukkan ke indeks' di bawah jawaban
-            meta_teratas = {}
-            if detail.get("potongan_terpakai"):
-                meta_teratas = detail["potongan_terpakai"][0].get("metadata", {})
+            potongan_terpakai = detail.get("potongan_terpakai") or []
+            meta_teratas = potongan_terpakai[0].get("metadata", {}) if potongan_terpakai else {}
 
-            bagian_dok = meta_teratas.get("judul_bagian")
+            daftar_bagian = []
+            for p_item in potongan_terpakai:
+                jb = p_item.get("metadata", {}).get("judul_bagian")
+                if jb and jb not in daftar_bagian:
+                    daftar_bagian.append(jb)
+
+            bagian_dok = ", ".join(daftar_bagian) if daftar_bagian else meta_teratas.get("judul_bagian")
             tgl_indeks = meta_teratas.get("tanggal_berlaku", "2026-11-04")
             sumber_str = detail.get("sumber", "")
 
